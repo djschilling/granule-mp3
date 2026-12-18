@@ -37,9 +37,11 @@ jobs:
           if (!(Get-Command winget -ErrorAction SilentlyContinue) -or
               [version]((winget --version).TrimStart('v')) -lt [version]'1.28.0') {
             Install-Module Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force
-            Repair-WinGetPackageManager -AllUsers
+            Repair-WinGetPackageManager -Latest -Force
           }
-          winget --version
+          $client = winget --version
+          Write-Host "WinGet $client"
+          if ([version]$client.TrimStart('v') -lt [version]'1.28.0') { throw "WinGet 1.28 or later is required" }
       - name: Test local manifests on the disposable Windows runner
         shell: pwsh
         run: |
