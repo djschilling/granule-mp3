@@ -1,5 +1,20 @@
 # Encoding audio
 
+## Install the CLI
+
+With Rust 1.91 or later, run `cargo install granule-mp3 --locked` to install the `granule` command from [crates.io](https://crates.io/crates/granule-mp3).
+
+To use a prebuilt binary, download the archive for your system and `SHA256SUMS` from the [GitHub release](https://github.com/djschilling/granule-mp3/releases/latest). The binaries are unsigned. Compare the SHA-256 hash of the archive with the entry for its exact filename before extracting it.
+
+| Platform | Archive suffix | Checksum command |
+|---|---|---|
+| Linux x86-64 | `x86_64-unknown-linux-gnu.tar.gz` | `sha256sum FILE` |
+| macOS Apple Silicon | `aarch64-apple-darwin.tar.gz` | `shasum -a 256 FILE` |
+| macOS Intel | `x86_64-apple-darwin.tar.gz` | `shasum -a 256 FILE` |
+| Windows x64 | `x86_64-pc-windows-msvc.zip` | `Get-FileHash FILE -Algorithm SHA256` in PowerShell |
+
+Replace `FILE` with the downloaded filename. Extract the archive into an empty directory and run `./granule --version` there (`.\granule.exe --version` in PowerShell). Add that directory to your `PATH` to use `granule` from anywhere.
+
 ## Command line
 
 ```text
@@ -7,7 +22,7 @@ granule [--serial] [-b KBPS] INPUT OUTPUT
 granule [--serial] [-b KBPS] --raw --rate HZ --channels N INPUT OUTPUT
 ```
 
-Use `cargo run --release --locked --` in place of `granule` to try the CLI without installing it. Use `--` before filenames beginning with a dash.
+Use `--` before filenames beginning with a dash.
 
 - `-b` or `--bitrate` sets the total bitrate in kbit/s. The default is 96. Supported values are 32, 40, 48, 56, 64, 80, 96, 112, 128 and 160. Stereo also accepts 192, 224, 256 and 320.
 - WAV input must be little-endian RIFF/WAVE with a PCM format tag of 1, 16 bits per sample and a known data size. The first `data` chunk after `fmt ` supplies the audio. Metadata is skipped. Use a converter for float, extensible WAV, RF64 or files with multiple audio streams.
@@ -24,6 +39,8 @@ ffmpeg -v error -i interview.flac -ar 44100 -ac 2 -f s16le - |
 ```
 
 ## Streaming with Rust
+
+Run `cargo add granule-mp3` in your Rust project. The [library](https://docs.rs/granule-mp3/latest/granule_mp3/) accepts signed 16-bit PCM samples in memory.
 
 `Encoder::new` is convenient for small clips or when running many encoders concurrently. `Encoder::parallel` starts three background threads. It can fail at startup if the OS cannot create them. Small calls to `push` can use either mode. The thread startup cost is paid once per recording.
 
@@ -55,3 +72,14 @@ Both methods append complete MP3 frames. The first calls can produce zero bytes.
 Each frame represents 1,152 samples per channel at the MP3 rate. The 48-frame lookahead spans 55,296 samples per channel. Parallel mode buffers up to four additional frames, about 105 ms at 44.1 kHz or 96 ms at 48 kHz. Analysis and the bit reservoir can delay physical output further. The encoder pads the last partial frame and emits one delay frame. Players may expose leading or trailing padding.
 
 Use `granule_mp3::inspect(config, &mp3)` on a complete tag-free recording to check boundaries, headers and reservoir offsets. For an audio check, decode with an independent tool such as FFmpeg or mpg123.
+
+## Run the examples from source
+
+Extract `granule-0.1.0-source.tar.gz` from [the 0.1.0 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.1.0). Run these commands from the directory containing `Cargo.toml` with your own input files. The streaming example expects 48 kHz mono PCM in signed 16-bit little-endian format.
+
+```sh
+cargo run --release --locked --example encode_wav -- episode.wav > episode.mp3
+cargo run --release --locked --example streaming < voice.pcm > voice.mp3
+```
+
+To try the CLI from the same directory without installing it, use `cargo run --release --locked --` in place of `granule`.

@@ -4,7 +4,7 @@ Granule is an independent Rust port of [FLAME at 1a4f065](https://github.com/mar
 
 ## Source correspondence
 
-The source archive contains the native implementation and the code used to reproduce the comparisons. The optional [development setup](https://github.com/djschilling/granule-mp3/blob/main/CONTRIBUTING.md) downloads the pinned C tree separately.
+Granule 0.1.0 was published on 2026-12-18 from [commit bfa1fee](https://github.com/djschilling/granule-mp3/commit/bfa1fee238eb3084286a22e7233d8f61b8130cb8). The [GitHub release](https://github.com/djschilling/granule-mp3/releases/tag/v0.1.0) includes the matching `granule-0.1.0-source.tar.gz` and `SHA256SUMS`. The archive contains the native implementation and the code used to reproduce the comparisons. The optional [development setup](https://github.com/djschilling/granule-mp3/blob/v0.1.0/CONTRIBUTING.md) downloads the pinned C tree separately.
 
 | Upstream source in libmp3lame | Granule implementation |
 |---|---|
@@ -17,11 +17,12 @@ The source archive contains the native implementation and the code used to repro
 | flame_quant.h, quantize_pvt.c, takehiro.c | [Quantization](../src/quantize/mod.rs), [coefficient refinement](../src/quantize/rdoq.rs) and [Huffman search](../src/quantize/huffman.rs) |
 | tables.c, bitstream.c | [Code lengths](../src/quantize/lengths.rs), [codewords](../src/bitstream/codes.rs) and [bitstream](../src/bitstream/mod.rs) |
 
-## Open questions before public distribution
+## Open upstream questions
 
 1. Read the [LAME distribution note](https://github.com/marcoarment/flame/blob/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d/lame/LICENSE) alongside [COPYING](../COPYING). LAME asks for changes back under the LGPL. Its [patch tracker](https://sourceforge.net/p/lame/patches/) is one possible channel for applicable C patches. Confirm how to handle a separate Rust port. Record what was actually shared and when.
 2. The full notices from [fft.c](https://github.com/marcoarment/flame/blob/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d/lame/libmp3lame/fft.c#L1-L39) and [fft_pvt.h](https://github.com/marcoarment/flame/blob/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d/lame/libmp3lame/fft_pvt.h#L1-L7) appear in [the Rust source](../src/psycho/fft.rs) and [NOTICE.md](../NOTICE.md#fft-and-hartley-transform). A [LAME maintainer acknowledged the uncertainty in November 2026](https://sourceforge.net/p/lame/mailman/message/59436779/). Check for updates and obtain qualified review if the rights remain unclear.
-3. Once sharing is approved, provide the exact source revision and archive, checksums, license, attribution, this correspondence table and comparison instructions. Record the date, revision and any public upstream discussion in the release notes. Do not include private correspondence without permission.
+
+For future releases, keep the exact source revision and archive, checksums, license, attribution, this correspondence table and comparison instructions available alongside the binaries. Record any public upstream discussion in the release notes. Do not include private correspondence without permission.
 
 ## GitHub license display
 

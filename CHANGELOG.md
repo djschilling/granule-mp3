@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+Released on 2026-12-18 · [CLI and source downloads](https://github.com/djschilling/granule-mp3/releases/tag/v0.1.0) · [crates.io](https://crates.io/crates/granule-mp3/0.1.0) · [API documentation](https://docs.rs/granule-mp3/0.1.0/granule_mp3/)
+
 Granule's first release brings [Marco Arment's FLAME](https://github.com/marcoarment/flame) MP3 encoder to safe Rust. FLAME builds on [LAME](https://lame.sourceforge.io/). This independent port, its tests and documentation were developed with extensive AI assistance.
 
 ### Highlights
@@ -13,7 +15,9 @@ Granule's first release brings [Marco Arment's FLAME](https://github.com/marcoar
 
 ### Getting started
 
-Download the unsigned CLI archive for Linux x86-64, macOS Apple Silicon or Intel, or Windows x64. Verify the archive against `SHA256SUMS`, extract it into a new directory and run `granule -b 96 input.wav output.mp3`. The matching source archive includes build instructions and requires Rust 1.91 or later.
+With Rust 1.91 or later, install this CLI with `cargo install granule-mp3 --version '=0.1.0' --locked` or add the library to a project with `cargo add granule-mp3@=0.1.0`.
+
+The GitHub release includes unsigned binaries for Linux x86-64, macOS Apple Silicon and Intel, and Windows x64. Verify the archive against `SHA256SUMS`, extract it into a new directory and run `granule -b 96 input.wav output.mp3`.
 
 This is an experimental encoder. The API may change before 1.0. Output contains audio frames only, without ID3 tags or gapless metadata.
 

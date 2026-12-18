@@ -13,19 +13,14 @@ Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/
 
 ## Install
 
-Choose a [CLI download](https://github.com/djschilling/granule-mp3/releases) for Linux, macOS or Windows, or build with Rust 1.91 or later. Until the first release is available, use the GitHub commands below.
+Download [Granule 0.1.0](https://github.com/djschilling/granule-mp3/releases/tag/v0.1.0) for Linux x86-64, macOS (Apple Silicon or Intel) or Windows x64. The [usage guide](docs/usage.md#install-the-cli) explains how to verify and run the unsigned binaries.
 
-| From crates.io once published | Command |
+With Rust 1.91 or later, install from [crates.io](https://crates.io/crates/granule-mp3).
+
+| What you need | Command |
 |---|---|
-| Install the CLI | `cargo install granule-mp3 --locked` |
-| Add the library to a Rust project | `cargo add granule-mp3` |
-
-To install from GitHub, run the command for the component you need.
-
-```sh
-cargo install --git https://github.com/djschilling/granule-mp3.git --locked granule-mp3
-cargo add granule-mp3 --git https://github.com/djschilling/granule-mp3.git
-```
+| The `granule` command | `cargo install granule-mp3 --locked` |
+| The `granule_mp3` library in your Rust project | `cargo add granule-mp3` |
 
 ## Encode a recording
 
@@ -43,7 +38,7 @@ Run `granule --help` for options and `granule --license` for license terms. See 
 
 ## Use the library
 
-Import the `granule-mp3` package as `granule_mp3` in Rust. See the [API documentation](https://docs.rs/granule-mp3) or run `cargo doc --no-deps --open` from a checkout.
+After running `cargo add granule-mp3` in your project, import the crate as `granule_mp3`. The [API documentation](https://docs.rs/granule-mp3/latest/granule_mp3/) covers both serial and parallel encoding.
 
 ```rust
 use granule_mp3::{Channels, Config, Encoder};
@@ -62,13 +57,7 @@ fn encode(pcm: &[i16]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
 
 Pass complete left/right pairs for stereo. Keep one encoder per recording and always call `finish`. Use `Encoder::new(config)` or the CLI flag `--serial` to run on one thread. Parallel mode uses four threads and produces the same MP3 bytes for the same input and build.
 
-Try the [WAV example](https://github.com/djschilling/granule-mp3/blob/main/examples/encode_wav.rs) or [streaming example](https://github.com/djschilling/granule-mp3/blob/main/examples/streaming.rs) from a checkout.
-
-```sh
-cargo run --release --example encode_wav -- episode.wav > episode.mp3
-# Signed 16-bit little-endian mono PCM at 48 kHz
-cargo run --release --example streaming < voice.pcm > voice.mp3
-```
+See the [WAV](https://github.com/djschilling/granule-mp3/blob/v0.1.0/examples/encode_wav.rs) and [PCM streaming](https://github.com/djschilling/granule-mp3/blob/v0.1.0/examples/streaming.rs) examples for complete programs.
 
 ## Supported audio
 
