@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+# SPDX-License-Identifier: LGPL-2.0-or-later
+PackageIdentifier: djschilling.Granule
+PackageVersion: "@VERSION@"
+PackageLocale: en-US
+Publisher: David Schilling
+PublisherUrl: https://github.com/djschilling
+PublisherSupportUrl: @REPO@/issues
+PackageName: Granule
+PackageUrl: @REPO@
+License: LGPL-2.0-or-later
+LicenseUrl: @REPO@/blob/v@VERSION@/COPYING
+ShortDescription: Encode WAV files and raw PCM streams to MP3 with a Rust port of FLAME.
+Moniker: granule
+Tags:
+  - audio
+  - cli
+  - encoder
+  - mp3
+  - podcast
+ReleaseNotesUrl: @REPO@/releases/tag/v@VERSION@
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

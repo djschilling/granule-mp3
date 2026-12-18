@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
-"""Build CLI archives and stage a release for review without publishing it."""
+"""Build CLI archives, stage a release or render recipes from published downloads."""
 
 import argparse
 from hashlib import sha256
 import json
 import os
+import re
 import tarfile
 import zipfile
 from pathlib import Path
@@ -96,30 +97,52 @@ def assemble(target, dist, package):
     for name in required:
         check_build(dist / name, package, commit)
     source = dist / f"{prefix}-source.tar.gz"
-    windows = dist / f"{prefix}-x86_64-pc-windows-msvc.zip"
     subprocess.run(
         ["git", "archive", "--format=tar.gz", f"--prefix={prefix}/", "-o", source, "HEAD"],
         check=True,
     )
     shutil.copy2(target / "package" / f"granule-mp3-{version}.crate", dist)
+    # The release manifest covers exactly the downloads attached to GitHub.
+    checksums(dist / "SHA256SUMS", [source, *(dist / name for name in required)])
+    render_recipes(dist, package)
+    # The Actions artifact also contains the crate, notes and draft recipes.
+    (dist / "RELEASE_NOTES.md").write_text(release_notes(version), encoding="utf-8")
+    checksums(dist / "ARTIFACT_SHA256SUMS", (p for p in dist.rglob("*") if p.is_file()))
+
+
+def render_recipes(dist, package):
+    version = package["version"]
+    prefix = f"granule-{version}"
+    source = dist / f"{prefix}-source.tar.gz"
+    windows = dist / f"{prefix}-x86_64-pc-windows-msvc.zip"
+    sums = (dist / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+    for archive in (source, windows):
+        if sums.count(f"{digest(archive)}  {archive.name}") != 1:
+            raise ValueError(f"Missing or incorrect SHA256SUMS entry for {archive.name}")
+    with zipfile.ZipFile(windows) as bundle:
+        if bundle.namelist().count("granule.exe") != 1:
+            raise ValueError("WinGet requires granule.exe at the root of the ZIP")
+
     recipes = dist / "recipes"
-    recipes.mkdir(exist_ok=True)
+    manifests = recipes / "manifests/d/djschilling/Granule" / version
     values = {
         "@VERSION@": version,
         "@REPO@": package["repository"],
         "@SOURCE_SHA256@": digest(source),
         "@WINDOWS_SHA256@": digest(windows).upper(),
     }
-    for template in Path("packaging").glob("*.in"):
+    for template in sorted(Path("packaging").glob("*.in")):
         recipe = template.read_text(encoding="utf-8")
         for key, value in values.items():
             recipe = recipe.replace(key, value)
-        (recipes / template.stem).write_text(recipe, encoding="utf-8")
-    # The release manifest covers exactly the downloads attached to GitHub.
-    # The Actions artifact also contains the crate, notes and draft recipes.
-    checksums(dist / "SHA256SUMS", [source, *(dist / name for name in required)])
-    (dist / "RELEASE_NOTES.md").write_text(release_notes(version), encoding="utf-8")
-    checksums(dist / "ARTIFACT_SHA256SUMS", (p for p in dist.rglob("*") if p.is_file()))
+        if re.search(r"@[A-Z0-9_]+@", recipe):
+            raise ValueError(f"Unresolved placeholder in {template}")
+        is_yaml = template.stem.endswith(".yaml")
+        folder = manifests if is_yaml else recipes / "Formula"
+        folder.mkdir(parents=True, exist_ok=True)
+        if is_yaml:
+            recipe = recipe.replace("\n", "\r\n")
+        (folder / template.stem).write_bytes(recipe.encode("utf-8"))
 
 
 def digest(path):
@@ -128,7 +151,7 @@ def digest(path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("step", choices=["bundle", "assemble"])
+    parser.add_argument("step", choices=["bundle", "assemble", "recipes"])
     args = parser.parse_args()
     metadata = json.loads(output("cargo", "metadata", "--no-deps", "--format-version", "1",
                                  "--locked", "--offline"))
@@ -136,5 +159,9 @@ if __name__ == "__main__":
     target = Path(metadata["target_directory"])
     dist = target / "dist"
     dist.mkdir(parents=True, exist_ok=True)
-    operation = bundle if args.step == "bundle" else assemble
-    operation(target, dist, package)
+    if args.step == "recipes":
+        render_recipes(dist, package)
+    elif args.step == "bundle":
+        bundle(target, dist, package)
+    else:
+        assemble(target, dist, package)

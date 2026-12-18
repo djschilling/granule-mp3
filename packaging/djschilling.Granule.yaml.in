@@ -1,22 +1,7 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.10.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
 # SPDX-License-Identifier: LGPL-2.0-or-later
 PackageIdentifier: djschilling.Granule
 PackageVersion: "@VERSION@"
-PackageLocale: en-US
-Publisher: David Schilling
-PackageName: Granule
-PackageUrl: @REPO@
-License: LGPL-2.0-or-later
-LicenseUrl: @REPO@/blob/v@VERSION@/COPYING
-ShortDescription: Encode WAV and raw PCM audio to MP3 with a Rust port of FLAME.
-Installers:
-  - Architecture: x64
-    InstallerType: zip
-    NestedInstallerType: portable
-    NestedInstallerFiles:
-      - RelativeFilePath: granule.exe
-        PortableCommandAlias: granule
-    InstallerUrl: @REPO@/releases/download/v@VERSION@/granule-@VERSION@-x86_64-pc-windows-msvc.zip
-    InstallerSha256: "@WINDOWS_SHA256@"
-ManifestType: singleton
-ManifestVersion: 1.10.0
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.28.0

@@ -15,5 +15,8 @@ class Granule < Formula
 
   test do
     assert_match "granule #{version}", shell_output("#{bin}/granule --version")
+    (testpath/"silence.pcm").binwrite("\0" * 2304)
+    system bin/"granule", "--raw", "--rate", "48000", "--channels", "1", "silence.pcm", "out.mp3"
+    assert_equal "\xFF\xFB".b, (testpath/"out.mp3").binread(2)
   end
 end

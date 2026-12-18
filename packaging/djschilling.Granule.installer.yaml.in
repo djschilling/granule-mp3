@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+# SPDX-License-Identifier: LGPL-2.0-or-later
+PackageIdentifier: djschilling.Granule
+PackageVersion: "@VERSION@"
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: granule.exe
+    PortableCommandAlias: granule
+Commands:
+  - granule
+Installers:
+  - Architecture: x64
+    InstallerUrl: @REPO@/releases/download/v@VERSION@/granule-@VERSION@-x86_64-pc-windows-msvc.zip
+    InstallerSha256: "@WINDOWS_SHA256@"
+ManifestType: installer
+ManifestVersion: 1.28.0
