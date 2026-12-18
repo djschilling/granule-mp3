@@ -13,14 +13,15 @@ Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/
 
 ## Install
 
-Download [Granule 0.1.0](https://github.com/djschilling/granule-mp3/releases/tag/v0.1.0) for Linux x86-64, macOS (Apple Silicon or Intel) or Windows x64. The [usage guide](docs/usage.md#install-the-cli) explains how to verify and run the unsigned binaries.
-
-With Rust 1.91 or later, install from [crates.io](https://crates.io/crates/granule-mp3).
-
-| What you need | Command |
+| Install | Command |
 |---|---|
-| The `granule` command | `cargo install granule-mp3 --locked` |
-| The `granule_mp3` library in your Rust project | `cargo add granule-mp3` |
+| CLI with [Homebrew](https://github.com/djschilling/homebrew-tap) on macOS or Linux | `brew install djschilling/tap/granule` |
+| CLI with Cargo | `cargo install granule-mp3 --locked` |
+| Library in a Rust project | `cargo add granule-mp3` |
+
+Homebrew builds Granule from source and installs Rust as a build dependency. The [crates.io package](https://crates.io/crates/granule-mp3) requires Rust 1.91 or later.
+
+Prebuilt [Granule 0.1.0 binaries](https://github.com/djschilling/granule-mp3/releases/tag/v0.1.0) are available for Linux x86-64, macOS (Apple Silicon or Intel) and Windows x64. The [usage guide](docs/usage.md#install-the-cli) explains how to verify and run them.
 
 ## Encode a recording
 

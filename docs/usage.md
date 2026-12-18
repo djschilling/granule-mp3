@@ -2,7 +2,24 @@
 
 ## Install the CLI
 
+### Homebrew on macOS and Linux
+
+Install from the [Granule tap](https://github.com/djschilling/homebrew-tap) and check the version.
+
+```sh
+brew install djschilling/tap/granule
+granule --version
+```
+
+Homebrew compiles the release from source. Run `brew upgrade djschilling/tap/granule` to update or `brew uninstall djschilling/tap/granule` to remove it.
+
+### Cargo
+
 With Rust 1.91 or later, run `cargo install granule-mp3 --locked` to install the `granule` command from [crates.io](https://crates.io/crates/granule-mp3).
+
+### Prebuilt binaries
+
+On Windows x64, use the ZIP while the [WinGet submission](https://github.com/microsoft/winget-pkgs/pull/510879) is under review.
 
 To use a prebuilt binary, download the archive for your system and `SHA256SUMS` from the [GitHub release](https://github.com/djschilling/granule-mp3/releases/latest). The binaries are unsigned. Compare the SHA-256 hash of the archive with the entry for its exact filename before extracting it.
 

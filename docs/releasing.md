@@ -36,4 +36,14 @@ Check that the draft points to the tag and contains four unsigned CLI archives (
 1. Confirm the tested tag and clean tree. Use a crates.io owner account with a verified email. For token-based uploads, restrict the token to `granule-mp3` and select `publish-update` for an existing crate. Run `cargo publish -p granule-mp3 --registry crates-io --locked` from the tagged revision. A published version cannot be overwritten.
 2. Compare the registry checksum with the tested package. Install the CLI with `cargo install granule-mp3 --locked`, check `granule --version` and try `cargo add granule-mp3` in a new project. Check the [API documentation](https://docs.rs/granule-mp3/) once the build finishes.
 3. Review the GitHub draft and its checksums again before publishing it manually. Verify the public downloads. Update the release date and links in the changelog, README and usage guide on `main`. Check the badges and keep the security policy current.
-4. Test Homebrew and WinGet separately before submitting the recipes. Verify URLs and regenerate checksums if signing or repackaging changes any files. Review pinned GitHub Actions against their upstream releases when updating them.
+4. Follow the package manager steps below. Review pinned GitHub Actions against their upstream releases when updating them.
+
+## Homebrew and WinGet
+
+Publishing a GitHub release triggers [Test published packages](https://github.com/djschilling/granule-mp3/actions/workflows/recipes.yml). To repeat the checks, run the workflow manually on a revision whose Cargo version matches the public release. The workflow downloads the source and Windows archives, verifies both against `SHA256SUMS` and runs `python scripts/package.py recipes`. It validates the local manifests on Windows, installs the CLI, encodes a sample and uninstalls it.
+
+Download the successful run's `granule-recipes-X.Y.Z` artifact within 30 days. Use these files for distribution. A new build of the same version can have different checksums.
+
+1. Copy `Formula/granule.rb` to the [Homebrew tap](https://github.com/djschilling/homebrew-tap). Verify the URL and source hash, then commit the formula. The tap tests installation, encoding, audit and removal on macOS and Linux.
+2. Copy only `manifests/d/djschilling/Granule/X.Y.Z/` to a new branch of a fork of [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs). Check for duplicate submissions and follow the [submission checklist](https://github.com/microsoft/winget-pkgs/blob/master/doc/FirstContribution.md). Include the Windows test run in the pull request.
+3. After Microsoft publishes the package, verify `winget show --id djschilling.Granule --exact --source winget` and test installation from the public catalog before documenting availability.
