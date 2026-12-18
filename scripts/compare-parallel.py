@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
 """Compare streaming processes or in-memory encoders on PCM from compare.py."""
 import argparse
+from array import array
 import csv
 from hashlib import sha256
 import os
 from pathlib import Path
+import platform
 from statistics import median
 import subprocess
 import sys
@@ -54,6 +56,52 @@ def order(round_index):
     # Each variant takes each position once and directly follows every
     # other variant once within a block of four rounds.
     return [VARIANTS[(i + round_index) % 4] for i in (0, 1, 3, 2)]
+
+
+def synthetic(folder):
+    """Portable integer PCM for hosts without the local speech and music corpus."""
+    folder.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "darwin":
+        cpu = subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"], text=True).strip()
+    else:
+        cpu = next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
+                    if line.startswith("model name")), platform.machine())
+    with (folder / "host.txt").open("w") as host:
+        print(cpu, platform.platform(), f"{os.cpu_count()} logical CPUs", sep="\n", file=host)
+        print("FLAME", (ROOT / "reference/REVISION").read_text().strip(), file=host)
+        for cmd in (["git", "rev-parse", "HEAD"], ["rustc", "-V"], ["cc", "--version"]):
+            print(subprocess.check_output(cmd, text=True).splitlines()[0], file=host)
+        print("RUSTFLAGS", os.environ.get("RUSTFLAGS", ""), file=host)
+    rows = []
+    for hz, channels, rates in [(48000, 1, [32, 64]), (44100, 2, [96, 192]), (48000, 2, [64, 80])]:
+        name = f"synthetic-{hz}-{channels}"
+        pcm = array("h")
+        seed = 12345
+        samples = 5 * hz + 17
+        for i in range(samples):
+            seed = (1664525 * seed + 1013904223) & 0xffffffff
+            noise = (seed >> 19) - 4096
+            phase = i % (hz // 2)
+            tone = (abs(i % 256 - 128) - 64) * 180 + (abs(i % 148 - 74) - 37) * 80
+            left = 0 if phase < 1024 else 32000 if phase == 1024 else tone + noise // 4
+            pcm.append(left)
+            if channels == 2:
+                pcm.append(left if phase < hz // 4 else tone - noise)
+        if sys.byteorder != "little":
+            pcm.byteswap()
+        raw = pcm.tobytes()
+        (folder / f"{name}.raw").write_bytes(raw)
+        for kbps in rates:
+            profile = list(map(str, (hz, channels, kbps)))
+            encoded = subprocess.check_output([BIN / "native", *profile, "--serial"], input=raw)
+            rows.append(dict(zip(PROFILE, [name, *profile]), frames=str((samples + 1151) // 1152 + 1),
+                             bytes=str(len(encoded)), pcm_sha256=sha256(raw).hexdigest(),
+                             rust_sha256=sha256(encoded).hexdigest()))
+    with (folder / "inputs.csv").open("w", newline="") as output:
+        writer = csv.DictWriter(output, fieldnames=rows[0], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    return rows
 
 
 def measure(command, source, dest):
@@ -200,6 +248,8 @@ def main():
                         help="Only measure speech at 32 kbps and add -quick to the output name")
     parser.add_argument("--in-memory", action="store_true",
                         help="Measure the three current encoders in memory")
+    parser.add_argument("--synthetic", action="store_true",
+                        help="Generate six reproducible cases and time both Rust modes and C in memory")
     parser.add_argument("--lengths", action="store_true",
                         help="Measure speech and mix from 1 to 4800 input frames in memory")
     parser.add_argument("--extra-48k", action="store_true",
@@ -207,6 +257,10 @@ def main():
     parser.add_argument("--reverse", action="store_true",
                         help="Repeat the in-memory cases in reverse order as parallel-control.csv")
     args = parser.parse_args()
+    if args.synthetic:
+        if args.quick or args.lengths or args.extra_48k or args.reverse:
+            parser.error("--synthetic uses a separate, fixed corpus")
+        args.in_memory = True
     if (args.extra_48k or args.reverse) and (not args.in_memory or args.quick or args.lengths):
         parser.error("--extra-48k and --reverse require a full --in-memory run")
     if args.rounds is None:
@@ -214,6 +268,11 @@ def main():
     if args.rounds < 1:
         parser.error("--rounds must be positive")
     args.previous_native = args.previous_native.resolve()
+    if args.synthetic:
+        if args.rounds % 6:
+            parser.error("Use a multiple of six rounds to balance execution order")
+        folder = OUT / "synthetic"
+        return in_memory(synthetic(folder), args.rounds, False, folder=folder)
     if args.lengths:
         if args.quick:
             parser.error("--lengths cannot be combined with --quick")
