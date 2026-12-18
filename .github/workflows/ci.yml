@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: LGPL-2.0-or-later
+name: Native Rust
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: python3 scripts/check-links.py
+        if: runner.os == 'Linux'
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: cargo +stable fmt --all -- --check
+      - run: cargo +stable clippy --locked --offline --all-targets -- -D warnings
+      - run: cargo +stable test --release --locked --offline
+      - run: cargo +stable doc --no-deps --locked --offline
+        env:
+          RUSTDOCFLAGS: -D warnings -D missing-docs
+      - run: cargo +stable doc --no-deps --locked --offline --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings -D missing-docs
+      - run: cargo +stable test --release --doc --all-features --locked --offline

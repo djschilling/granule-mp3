@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: LGPL-2.0-or-later
+class Granule < Formula
+  desc "Encode WAV and raw PCM audio to MP3 with a Rust port of FLAME"
+  homepage "@REPO@"
+  url "@REPO@/releases/download/v@VERSION@/granule-@VERSION@-source.tar.gz"
+  version "@VERSION@"
+  sha256 "@SOURCE_SHA256@"
+  license "LGPL-2.0-or-later"
+
+  depends_on "rust" => :build
+
+  def install
+    system "cargo", "install", *std_cargo_args, "--offline"
+  end
+
+  test do
+    assert_match "granule #{version}", shell_output("#{bin}/granule --version")
+  end
+end

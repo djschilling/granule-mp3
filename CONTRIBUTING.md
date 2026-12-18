@@ -1,0 +1,57 @@
+# Contributing to Granule
+
+Use English for code comments, documentation, commit messages and pull requests. Include a small reproducible test case for changes to the encoder. Use synthetic or redistributable audio only.
+
+Report security issues through [the private contact](SECURITY.md). For ordinary bugs, include the platform, encoder settings, expected behavior and a minimal reproducer. Update [the changelog](CHANGELOG.md) for user-facing changes.
+
+## Native checks
+
+Run these commands from the repository root with stable Rust, rustfmt and Clippy. The default workspace member is the dependency-free Rust package.
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --locked --offline --all-targets -- -D warnings
+cargo test --release --locked --offline
+RUSTDOCFLAGS="-D warnings -D missing-docs" cargo doc --no-deps --locked --offline
+cargo test --release --doc --all-features --locked --offline
+```
+
+The [stage tests](tests/codec) run as unit tests with access to private modules. The separate reference package enables `unstable-internals` to compare each stage against C. Applications should use the default features. Run `cargo test --release --lib codec_tests::quantization` for one group of native tests.
+
+The [CLI tests](tests/cli.rs) cover WAV chunk parsing, raw input, file safety and byte equality with the library. The [streaming tests](tests/encoder.rs) cover input boundaries, feedback, parallel streams and shutdown. Performance changes should preserve the encoded bytes unless an intentional quality change is documented.
+
+## Optional C reference
+
+The [setup script](scripts/setup-reference.sh) needs Git, a POSIX shell, Make, a C compiler and network access on the first run. It fetches the [pinned FLAME revision](reference/REVISION) and builds a static library, the original CLI and an instrumented CLI in `.reference/`. Development has focused on macOS with Apple Silicon. Floating-point decisions can differ on other platforms.
+
+```sh
+./scripts/setup-reference.sh
+cargo test --workspace --all-targets --release --locked --offline
+cargo clippy --workspace --all-targets --locked --offline -- -D warnings
+```
+
+To run a single comparison, use `cargo test --release -p flame-reference --test quantization rdoq_and_lookahead -- --nocapture`. The [reference wrapper](reference/src/lib.rs) serializes C calls because the library initializes shared tables on first use.
+
+| Test | What is compared |
+|---|---|
+| [Analysis](reference/tests/analysis.rs) | Filterbank and MDCT separately and together. Peak error up to 10⁻⁶ of the channel granule peak, relative RMS error up to 3 × 10⁻⁷. |
+| [Psychoacoustics](reference/tests/psycho.rs) | Exact block types and pre-stereo masks and thresholds within 5 × 10⁻⁵ relative error. Zero must match exactly. |
+| [Stereo](reference/tests/stereo.rs) | Entropy decision, final mode, spectra, masking, temporal feedback and quantization weights. |
+| [Planning](reference/tests/planner.rs) | Target bits and reservoir accounting exactly. Future costs within 10⁻⁵ × max(1, absolute reference value). |
+| [Quantization](reference/tests/quantization.rs) | Curves, scalefactors, gains, coefficients and bit counts. A separate 54-frame test exercises full lookahead and RDOQ. |
+| [Bitstream](reference/tests/bitstream.rs) | Identical bytes given the same quantized data, including the reference padding marker. Normal Rust output omits that marker. |
+| [End to end](reference/tests/encode.rs) | Frame counts, headers, delay, input handling and wrapper versus CLI output. |
+
+The two [MP3 fixtures](tests/fixtures) contain a [synthetic signal](reference/support/signal.rs) lasting two seconds plus 17 samples per channel. To deliberately regenerate them, run `cargo run -p flame-reference --example fixtures` and inspect the diff. Platform-dependent rounding can change the bytes.
+
+## Decoder and performance checks
+
+With Python 3.10+, FFmpeg and mpg123 on a Unix system, run
+
+```sh
+cargo build --release --example native --locked --offline
+python3 scripts/check-audio.py --native
+python3 scripts/check-audio.py --native --serial
+```
+
+Both decoders must accept all 48 profiles. Pass `--baseline PATH` to compare each MP3 with a previous build of the streaming example. See the [benchmark protocol](benchmarks/README.md) for speed, memory and quality measurements and the [release checklist](docs/releasing.md) for distribution.

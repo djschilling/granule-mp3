@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: LGPL-2.0-or-later
+use granule_mp3::{Channels, Config, Encoder};
+use std::io::Write;
+use std::process::{Command, Output, Stdio};
+use std::{env, fs};
+
+fn cli() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_granule"))
+}
+
+fn pipe(args: &[&str], data: &[u8]) -> Output {
+    let mut child = cli()
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    std::thread::scope(|scope| {
+        let writer = scope.spawn(move || input.write_all(data));
+        let result = child.wait_with_output().unwrap();
+        if result.status.success() {
+            writer.join().unwrap().unwrap();
+        }
+        result
+    })
+}
+
+fn wav(raw: &[u8]) -> Vec<u8> {
+    let mut data = b"RIFF....WAVEfmt ".to_vec();
+    data.extend(16u32.to_le_bytes());
+    data.extend(1u16.to_le_bytes());
+    data.extend(2u16.to_le_bytes());
+    data.extend(44100u32.to_le_bytes());
+    data.extend(176400u32.to_le_bytes());
+    data.extend(4u16.to_le_bytes());
+    data.extend(16u16.to_le_bytes());
+    data.extend(b"JUNK\x03\0\0\0abc\0data");
+    data.extend((raw.len() as u32).to_le_bytes());
+    data.extend(raw);
+    data.extend(b"LIST\x04\0\0\0INFO");
+    let len = data.len() as u32 - 8;
+    data[4..8].copy_from_slice(&len.to_le_bytes());
+    data
+}
+
+#[test]
+fn raw_and_wav_pipes_match_the_library() {
+    let pcm: Vec<_> = (0..2 * (1152 * 56 + 29))
+        .map(|i| (i * 997) as i16)
+        .collect();
+    let raw: Vec<_> = pcm.iter().flat_map(|x| x.to_le_bytes()).collect();
+    let mut expected = Vec::new();
+    let mut encoder = Encoder::new(Config::new(44100, Channels::Stereo, 96).unwrap());
+    encoder.push(&pcm, &mut expected).unwrap();
+    encoder.finish(&mut expected).unwrap();
+    for output in [
+        pipe(&["-", "-"], &wav(&raw)),
+        pipe(
+            &[
+                "--serial",
+                "--raw",
+                "--channels",
+                "2",
+                "--rate",
+                "44100",
+                "-b",
+                "96",
+                "-",
+                "-",
+            ],
+            &raw,
+        ),
+    ] {
+        assert!(
+            output.status.success(),
+            "{:?}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stderr.is_empty());
+        assert!(output.stdout == expected);
+    }
+}
+
+#[test]
+fn rejects_bad_formats_and_partial_samples() {
+    for (offset, byte) in [
+        (0, 0),
+        (20, 3),
+        (22, 6),
+        (24, 0),
+        (32, 2),
+        (34, 24),
+        (48, 0),
+        (52, 255),
+    ] {
+        let mut malformed = wav(&[0; 16]);
+        malformed[offset] = byte;
+        let result = pipe(&["-", "-"], &malformed);
+        assert!(!result.status.success(), "offset {offset}");
+        assert!(!result.stderr.is_empty());
+    }
+    for raw in [&[][..], &[0], &[0, 0], &[0, 0, 0]] {
+        assert!(
+            !pipe(
+                &["--raw", "--rate", "48000", "--channels", "2", "-", "-"],
+                raw
+            )
+            .status
+            .success()
+        );
+    }
+    for args in [
+        vec!["--raw"],
+        vec!["--rate", "48000"],
+        vec!["--unknown"],
+        vec!["-b", "33"],
+    ] {
+        assert!(
+            !pipe(&[args.as_slice(), &["-", "-"]].concat(), &wav(&[0; 16]))
+                .status
+                .success()
+        );
+    }
+}
+
+#[test]
+fn files_preserve_existing_output_and_clean_up_failed_encodes() {
+    let dir = env::temp_dir().join(format!("granule-test-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let source = dir.join("input file.wav");
+    let dest = dir.join("output file.mp3");
+    let encode = || {
+        cli()
+            .args(["--bitrate", "128"])
+            .arg(&source)
+            .arg(&dest)
+            .output()
+            .unwrap()
+    };
+    let data = wav(&[0; 64]);
+    fs::write(&source, &data[..data.len() - 20]).unwrap();
+    assert!(!encode().status.success());
+    assert!(!dest.exists());
+    fs::write(&source, &data).unwrap();
+    assert!(encode().status.success());
+    let original = fs::read(&dest).unwrap();
+    granule_mp3::inspect(
+        Config::new(44100, Channels::Stereo, 128).unwrap(),
+        &original,
+    )
+    .unwrap();
+    assert!(!encode().status.success());
+    assert_eq!(fs::read(&dest).unwrap(), original);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn help_version_and_license_need_no_input() {
+    for arg in ["--help", "--version", "--license"] {
+        let result = cli().arg(arg).output().unwrap();
+        assert!(result.status.success());
+        assert!(
+            String::from_utf8(result.stdout)
+                .unwrap()
+                .to_ascii_lowercase()
+                .contains("granule")
+        );
+    }
+}
+
+#[test]
+fn license_includes_the_original_transform_notices() {
+    let output = cli().arg("--license").output().unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains(include_str!("../COPYING")));
+    assert!(text.contains(include_str!("../NOTICE.md")));
+    let fft = include_str!("../src/psycho/fft.rs");
+    for title in [
+        "FFT and FHT routines",
+        "Fast Hartley transform, the part shared",
+    ] {
+        let start = fft[..fft.find(title).unwrap()].rfind("/*").unwrap();
+        let end = start + fft[start..].find("*/").unwrap() + 2;
+        assert!(text.contains(&fft[start..end]));
+    }
+}

@@ -1,0 +1,13 @@
+clip,hz,kbps,metric,total,calls
+mix,44100,96,scored_magnitudes,34910278,1297301
+mix,44100,96,candidate_growth,4,1297301
+mix,44100,96,selected_normal_lines,440074,31376
+mix,44100,96,selected_wide_lines,170696,5381
+mix,44100,96,selected_fill_lines,14940,214
+mix,44100,96,polish_lines,967430,49100
+steely,48000,320,scored_magnitudes,61430156,2556184
+steely,48000,320,candidate_growth,14,2556184
+steely,48000,320,selected_normal_lines,1870492,87983
+steely,48000,320,selected_wide_lines,336098,2261
+steely,48000,320,selected_fill_lines,0,0
+steely,48000,320,polish_lines,1107536,55956

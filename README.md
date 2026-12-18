@@ -1,0 +1,89 @@
+# Granule
+
+[![Native Rust CI](https://github.com/djschilling/granule-mp3/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/djschilling/granule-mp3/actions/workflows/ci.yml)
+[![License LGPL-2.0-or-later](https://img.shields.io/badge/license-LGPL--2.0--or--later-blue)](COPYING)
+
+Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/flame)**, the podcast-focused MP3 encoder developed for [Forecast](https://overcast.fm/forecast). Encode WAV files from the command line or stream PCM into the Rust library. Both use the same safe Rust encoder with **no external crates or C dependencies**.
+
+**Granule was built with extensive AI assistance**, including the port from C, performance optimization, testing and documentation. The project is experimental and its API may change before 1.0.
+
+## Credits
+
+The encoding algorithms and tuning come from two upstream projects.
+
+- **[Marco Arment](https://github.com/marcoarment)** published the source to Forecast's encoder as [FLAME](https://github.com/marcoarment/flame). Granule follows FLAME's podcast presets, perceptual weighting, rate–distortion search and 48-frame lookahead. The [original C implementation](https://github.com/marcoarment/flame/tree/28370fe33d6177208f731a3ef1f290605d117a04) is also the reference for our tests.
+- **[LAME](https://lame.sourceforge.io/) and its contributors** built the MP3 encoder that FLAME extends. Granule draws on their filterbank, transforms, psychoacoustic model, Huffman tables and bitstream writer. [NOTICE.md](NOTICE.md) credits the authors of the individual components.
+
+Our thanks also go to [FFmpeg](https://ffmpeg.org/) and [mpg123](https://www.mpg123.de/) for the decoders we test against, and to [ViSQOL](https://github.com/google/visqol) and its [Python port](https://github.com/talker93/visqol-python) for the audio quality tests.
+
+Thank you to the FLAME and LAME contributors for sharing their work. Granule adds Rust streaming interfaces, a parallel pipeline and the `granule` CLI. Neither upstream project maintains Granule.
+
+## Encode a recording
+
+Install the `granule` CLI from source with stable Rust. Cloning a private checkout requires GitHub access.
+
+```sh
+git clone https://github.com/djschilling/granule-mp3.git
+cd granule-mp3
+cargo install --path . --locked --offline
+granule -b 96 episode.wav episode.mp3
+```
+
+The CLI reads the sample rate and channel count from a 16-bit PCM WAV file. It defaults to 96 kbit/s and refuses to overwrite an existing output file. Use `-` for stdin or stdout. For example, to encode raw mono audio from a pipe, run
+
+```sh
+granule --raw --rate 48000 --channels 1 -b 64 - - < voice.pcm > voice.mp3
+```
+
+Run `granule --help` for options and `granule --license` for license terms. See the [usage guide](docs/usage.md) for FFmpeg, streaming and error handling.
+
+## Use the library
+
+Add the `granule-mp3` crate as a local dependency in your application's `Cargo.toml`. Adjust the relative path to match your directory layout.
+
+```toml
+[dependencies]
+granule-mp3 = { path = "../granule-mp3" }
+```
+
+```rust
+use granule_mp3::{Channels, Config, Encoder};
+
+fn encode(pcm: &[i16]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let config = Config::new(44_100, Channels::Stereo, 96)?;
+    let mut encoder = Encoder::parallel(config)?;
+    let mut mp3 = Vec::new();
+    for block in pcm.chunks(8192) {
+        encoder.push(block, &mut mp3)?;
+    }
+    encoder.finish(&mut mp3)?;
+    Ok(mp3)
+}
+```
+
+Pass complete left/right pairs for stereo. Keep one encoder per recording and always call `finish`. Use `Encoder::new(config)` or the CLI flag `--serial` to run on one thread. Parallel mode uses four threads and produces the same MP3 bytes for the same input and build.
+
+## Supported audio
+
+| Property | Supported values |
+|---|---|
+| Input | Signed 16-bit PCM, 44.1 or 48 kHz, mono or interleaved stereo |
+| Output | MPEG-1 Layer III, constant bitrate, 32–160 kbit/s mono or 32–320 kbit/s stereo |
+| Latency | 48 frames of lookahead, about 1.25 s at 44.1 kHz, plus processing and reservoir delay |
+
+Use an external converter for other sample rates or bit depths. The encoder currently writes audio frames only. It has no VBR, ID3 tags, gapless metadata or MP3 decoder.
+
+## Performance and development
+
+On an Apple M5 Pro, parallel encoding achieved a median **1.93×** the throughput of serial Rust and **2.02×** that of single-threaded FLAME in 13 in-memory tests. Results depend on the input, hardware and build flags. [See timings, CPU use and audio quality](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/README.md).
+
+```sh
+cargo test --locked --offline
+cargo doc --no-deps --open
+```
+
+[Encoder internals](https://github.com/djschilling/granule-mp3/blob/main/docs/encoder.md) · [Contributing and C reference tests](https://github.com/djschilling/granule-mp3/blob/main/CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+
+## License
+
+[LGPL-2.0-or-later](COPYING). This project includes code and tables adapted from FLAME and LAME. See [NOTICE.md](NOTICE.md) for attribution and original notices, and [LICENSING.md](LICENSING.md) for component licenses, redistribution and open upstream questions.

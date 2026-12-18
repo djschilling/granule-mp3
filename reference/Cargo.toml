@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: LGPL-2.0-or-later
+[package]
+name = "flame-reference"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "LGPL-2.0-or-later"
+description = "Development-only reference encoder backed by the pinned FLAME C library"
+links = "flame_reference"
+
+[dependencies]
+granule-mp3 = { path = "..", features = ["unstable-internals"] }

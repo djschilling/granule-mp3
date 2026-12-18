@@ -1,0 +1,215 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="938" viewBox="0 0 1340 938" font-family="system-ui,sans-serif" style="font-variant-numeric:tabular-nums" xml:lang="en">
+<title>MP3 encoding times on Apple M5 Pro</title>
+<desc>Median times for 13 short clips and one long speech and music mix. Shorter bars indicate faster encoding.</desc>
+<rect x="0" y="0" width="1340.00" height="938" rx="14" fill="#ffffff"/>
+<text x="24" y="37" text-anchor="start" font-weight="700" font-size="25" fill="#162e44">MP3 encoding on Apple M5 Pro</text>
+<text x="24" y="64" text-anchor="start" font-weight="450" font-size="15" fill="#41596b">13 CBR tests  ·  Wall time in milliseconds including process startup  ·  Median of 16 runs per encoder and case  ·  Shorter is faster</text>
+<text x="24" y="101" text-anchor="start" font-weight="700" font-size="15" fill="#162e44">Clip</text>
+<text x="185" y="101" text-anchor="end" font-weight="700" font-size="15" fill="#162e44">Bitrate</text>
+<text x="185" y="120" text-anchor="end" font-weight="450" font-size="13" fill="#41596b">kbit/s</text>
+<text x="211" y="101" text-anchor="start" font-weight="700" font-size="17" fill="#b94118">Rust parallel</text>
+<text x="211" y="120" text-anchor="start" font-weight="450" font-size="13" fill="#41596b">optimized</text>
+<text x="444" y="101" text-anchor="start" font-weight="700" font-size="17" fill="#72518d">Rust parallel</text>
+<text x="444" y="120" text-anchor="start" font-weight="450" font-size="13" fill="#41596b">baseline</text>
+<text x="677" y="101" text-anchor="start" font-weight="700" font-size="17" fill="#325f95">Rust serial</text>
+<text x="677" y="120" text-anchor="start" font-weight="450" font-size="13" fill="#41596b">1 thread</text>
+<text x="910" y="101" text-anchor="start" font-weight="700" font-size="17" fill="#006e75">FLAME (C)</text>
+<text x="910" y="120" text-anchor="start" font-weight="450" font-size="13" fill="#41596b">1 thread</text>
+<text x="1314" y="101" text-anchor="end" font-weight="700" font-size="15" fill="#162e44">Rust parallel</text>
+<text x="1314" y="120" text-anchor="end" font-weight="450" font-size="13" fill="#41596b">Change vs. baseline</text>
+<rect x="14" y="132" width="1312.00" height="34" rx="4" fill="#f1f5f8"/>
+<text x="24" y="154" text-anchor="start" font-weight="450" font-size="15" fill="#162e44">Speech</text>
+<text x="185" y="154" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">32</text>
+<rect x="211" y="145" width="9.93" height="8" rx="4" fill="#b94118"/>
+<text x="418" y="154" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">9.6</text>
+<rect x="444" y="145" width="9.92" height="8" rx="4" fill="#72518d"/>
+<text x="651" y="154" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">9.6</text>
+<rect x="677" y="145" width="13.62" height="8" rx="4" fill="#325f95"/>
+<text x="884" y="154" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">13.2</text>
+<rect x="910" y="145" width="14.90" height="8" rx="4" fill="#006e75"/>
+<text x="1117" y="154" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">14.4</text>
+<text x="1314" y="154" text-anchor="end" font-weight="600" font-size="15" fill="#162e44">+0.1%</text>
+<text x="24" y="188" text-anchor="start" font-weight="450" font-size="15" fill="#162e44">Speech</text>
+<text x="185" y="188" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">64</text>
+<rect x="211" y="179" width="10.09" height="8" rx="4" fill="#b94118"/>
+<text x="418" y="188" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">9.8</text>
+<rect x="444" y="179" width="10.70" height="8" rx="4" fill="#72518d"/>
+<text x="651" y="188" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">10.3</text>
+<rect x="677" y="179" width="15.02" height="8" rx="4" fill="#325f95"/>
+<text x="884" y="188" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">14.5</text>
+<rect x="910" y="179" width="16.37" height="8" rx="4" fill="#006e75"/>
+<text x="1117" y="188" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">15.8</text>
+<text x="1314" y="188" text-anchor="end" font-weight="600" font-size="15" fill="#162e44">−5.7%</text>
+<rect x="14" y="200" width="1312.00" height="34" rx="4" fill="#f1f5f8"/>
+<text x="24" y="222" text-anchor="start" font-weight="450" font-size="15" fill="#162e44">Anna (TTS)</text>
+<text x="185" y="222" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">48</text>
+<rect x="211" y="213" width="30.05" height="8" rx="4" fill="#b94118"/>
+<text x="418" y="222" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">29.1</text>
+<rect x="444" y="213" width="31.43" height="8" rx="4" fill="#72518d"/>
+<text x="651" y="222" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">30.4</text>
+<rect x="677" y="213" width="51.65" height="8" rx="4" fill="#325f95"/>
+<text x="884" y="222" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">49.9</text>
+<rect x="910" y="213" width="55.46" height="8" rx="4" fill="#006e75"/>
+<text x="1117" y="222" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">53.6</text>
+<text x="1314" y="222" text-anchor="end" font-weight="600" font-size="15" fill="#162e44">−4.4%</text>
+<text x="24" y="256" text-anchor="start" font-weight="450" font-size="15" fill="#162e44">Anna (TTS)</text>
+<text x="185" y="256" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">64</text>
+<rect x="211" y="247" width="28.92" height="8" rx="4" fill="#b94118"/>
+<text x="418" y="256" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">28.0</text>
+<rect x="444" y="247" width="30.39" height="8" rx="4" fill="#72518d"/>
+<text x="651" y="256" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">29.4</text>
+<rect x="677" y="247" width="49.69" height="8" rx="4" fill="#325f95"/>
+<text x="884" y="256" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">48.0</text>
+<rect x="910" y="247" width="51.72" height="8" rx="4" fill="#006e75"/>
+<text x="1117" y="256" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">50.0</text>
+<text x="1314" y="256" text-anchor="end" font-weight="600" font-size="15" fill="#162e44">−4.8%</text>
+<rect x="14" y="268" width="1312.00" height="34" rx="4" fill="#f1f5f8"/>
+<text x="24" y="290" text-anchor="start" font-weight="450" font-size="15" fill="#162e44">Mix</text>
+<text x="185" y="290" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">64</text>
+<rect x="211" y="281" width="39.72" height="8" rx="4" fill="#b94118"/>
+<text x="418" y="290" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">38.4</text>
+<rect x="444" y="281" width="39.53" height="8" rx="4" fill="#72518d"/>
+<text x="651" y="290" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">38.2</text>
+<rect x="677" y="281" width="81.70" height="8" rx="4" fill="#325f95"/>
+<text x="884" y="290" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">79.0</text>
+<rect x="910" y="281" width="83.32" height="8" rx="4" fill="#006e75"/>
+<text x="1117" y="290" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">80.5</text>
+<text x="1314" y="290" text-anchor="end" font-weight="600" font-size="15" fill="#162e44">+0.5%</text>
+<text x="24" y="324" text-anchor="start" font-weight="450" font-size="15" fill="#162e44">Mix</text>
+<text x="185" y="324" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">80</text>
+<rect x="211" y="315" width="39.84" height="8" rx="4" fill="#b94118"/>
+<text x="418" y="324" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">38.5</text>
+<rect x="444" y="315" width="40.42" height="8" rx="4" fill="#72518d"/>
+<text x="651" y="324" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">39.1</text>
+<rect x="677" y="315" width="86.28" height="8" rx="4" fill="#325f95"/>
+<text x="884" y="324" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">83.4</text>
+<rect x="910" y="315" width="89.13" height="8" rx="4" fill="#006e75"/>
+<text x="1117" y="324" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">86.2</text>
+<text x="1314" y="324" text-anchor="end" font-weight="600" font-size="15" fill="#162e44">−1.4%</text>
+<rect x="14" y="336" width="1312.00" height="34" rx="4" fill="#f1f5f8"/>
+<text x="24" y="358" text-anchor="start" font-weight="450" font-size="15" fill="#162e44">Mix</text>
+<text x="185" y="358" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">96</text>
+<rect x="211" y="349" width="40.55" height="8" rx="4" fill="#b94118"/>
+<text x="418" y="358" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">39.2</text>
+<rect x="444" y="349" width="42.47" height="8" rx="4" fill="#72518d"/>
+<text x="651" y="358" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">41.1</text>
+<rect x="677" y="349" width="83.46" height="8" rx="4" fill="#325f95"/>
+<text x="884" y="358" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">80.7</text>
+<rect x="910" y="349" width="88.10" height="8" rx="4" fill="#006e75"/>
+<text x="1117" y="358" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">85.2</text>
+<text x="1314" y="358" text-anchor="end" font-weight="600" font-size="15" fill="#162e44">−4.5%</text>
+<text x="24" y="392" text-anchor="start" font-weight="450" font-size="15" fill="#162e44">Mix</text>
+<text x="185" y="392" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">128</text>
+<rect x="211" y="383" width="46.45" height="8" rx="4" fill="#b94118"/>
+<text x="418" y="392" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">44.9</text>
+<rect x="444" y="383" width="48.91" height="8" rx="4" fill="#72518d"/>
+<text x="651" y="392" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">47.3</text>
+<rect x="677" y="383" width="90.71" height="8" rx="4" fill="#325f95"/>
+<text x="884" y="392" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">87.7</text>
+<rect x="910" y="383" width="96.01" height="8" rx="4" fill="#006e75"/>
+<text x="1117" y="392" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">92.8</text>
+<text x="1314" y="392" text-anchor="end" font-weight="600" font-size="15" fill="#162e44">−5.0%</text>
+<rect x="14" y="404" width="1312.00" height="34" rx="4" fill="#f1f5f8"/>
+<text x="24" y="426" text-anchor="start" font-weight="450" font-size="15" fill="#162e44">Guitar</text>
+<text x="185" y="426" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">96</text>
+<rect x="211" y="417" width="48.88" height="8" rx="4" fill="#b94118"/>
+<text x="418" y="426" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">47.3</text>
+<rect x="444" y="417" width="52.27" height="8" rx="4" fill="#72518d"/>
+<text x="651" y="426" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">50.5</text>
+<rect x="677" y="417" width="97.79" height="8" rx="4" fill="#325f95"/>
+<text x="884" y="426" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">94.5</text>
+<rect x="910" y="417" width="101.52" height="8" rx="4" fill="#006e75"/>
+<text x="1117" y="426" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">98.1</text>
+<text x="1314" y="426" text-anchor="end" font-weight="600" font-size="15" fill="#162e44">−6.5%</text>
+<text x="24" y="460" text-anchor="start" font-weight="450" font-size="15" fill="#162e44">Castanets</text>
+<text x="185" y="460" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">96</text>
+<rect x="211" y="451" width="32.61" height="8" rx="4" fill="#b94118"/>
+<text x="418" y="460" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">31.5</text>
+<rect x="444" y="451" width="34.45" height="8" rx="4" fill="#72518d"/>
+<text x="651" y="460" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">33.3</text>
+<rect x="677" y="451" width="60.78" height="8" rx="4" fill="#325f95"/>
+<text x="884" y="460" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">58.8</text>
+<rect x="910" y="451" width="64.77" height="8" rx="4" fill="#006e75"/>
+<text x="1117" y="460" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">62.6</text>
+<text x="1314" y="460" text-anchor="end" font-weight="600" font-size="15" fill="#162e44">−5.3%</text>
+<rect x="14" y="472" width="1312.00" height="34" rx="4" fill="#f1f5f8"/>
+<text x="24" y="494" text-anchor="start" font-weight="450" font-size="15" fill="#162e44">Music</text>
+<text x="185" y="494" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">64</text>
+<rect x="211" y="485" width="55.33" height="8" rx="4" fill="#b94118"/>
+<text x="418" y="494" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">53.5</text>
+<rect x="444" y="485" width="60.64" height="8" rx="4" fill="#72518d"/>
+<text x="651" y="494" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">58.6</text>
+<rect x="677" y="485" width="112.03" height="8" rx="4" fill="#325f95"/>
+<text x="884" y="494" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">108.3</text>
+<rect x="910" y="485" width="119.43" height="8" rx="4" fill="#006e75"/>
+<text x="1117" y="494" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">115.5</text>
+<text x="1314" y="494" text-anchor="end" font-weight="600" font-size="15" fill="#162e44">−8.8%</text>
+<text x="24" y="528" text-anchor="start" font-weight="450" font-size="15" fill="#162e44">Music</text>
+<text x="185" y="528" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">128</text>
+<rect x="211" y="519" width="61.27" height="8" rx="4" fill="#b94118"/>
+<text x="418" y="528" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">59.2</text>
+<rect x="444" y="519" width="66.55" height="8" rx="4" fill="#72518d"/>
+<text x="651" y="528" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">64.3</text>
+<rect x="677" y="519" width="114.03" height="8" rx="4" fill="#325f95"/>
+<text x="884" y="528" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">110.2</text>
+<rect x="910" y="519" width="120.39" height="8" rx="4" fill="#006e75"/>
+<text x="1117" y="528" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">116.4</text>
+<text x="1314" y="528" text-anchor="end" font-weight="600" font-size="15" fill="#162e44">−7.9%</text>
+<rect x="14" y="540" width="1312.00" height="34" rx="4" fill="#f1f5f8"/>
+<text x="24" y="562" text-anchor="start" font-weight="450" font-size="15" fill="#162e44">Music</text>
+<text x="185" y="562" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">320</text>
+<rect x="211" y="553" width="72.22" height="8" rx="4" fill="#b94118"/>
+<text x="418" y="562" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">69.8</text>
+<rect x="444" y="553" width="82.58" height="8" rx="4" fill="#72518d"/>
+<text x="651" y="562" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">79.8</text>
+<rect x="677" y="553" width="140.99" height="8" rx="4" fill="#325f95"/>
+<text x="884" y="562" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">136.3</text>
+<rect x="910" y="553" width="145.00" height="8" rx="4" fill="#006e75"/>
+<text x="1117" y="562" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">140.2</text>
+<text x="1314" y="562" text-anchor="end" font-weight="600" font-size="15" fill="#162e44">−12.6%</text>
+<rect x="14" y="584" width="1312.00" height="43" rx="6" fill="#162e44"/>
+<text x="24" y="611" text-anchor="start" font-weight="650" font-size="15" fill="#fff">Sum of medians</text>
+<text x="418" y="611" text-anchor="end" font-weight="700" font-size="16" fill="#fff">498.7 ms</text>
+<text x="651" y="611" text-anchor="end" font-weight="700" font-size="16" fill="#fff">531.9 ms</text>
+<text x="884" y="611" text-anchor="end" font-weight="700" font-size="16" fill="#fff">964.5 ms</text>
+<text x="1117" y="611" text-anchor="end" font-weight="700" font-size="16" fill="#fff">1011.3 ms</text>
+<text x="1314" y="611" text-anchor="end" font-weight="700" font-size="16" fill="#fff">−6.3%</text>
+<text x="24" y="675" text-anchor="start" font-weight="700" font-size="22" fill="#162e44">Long stream with speech and music</text>
+<text x="24" y="701" text-anchor="start" font-weight="450" font-size="15" fill="#41596b">124.54 s of continuous audio  ·  96 kbit/s  ·  Stereo  ·  Wall time and CPU time on the same scale</text>
+<text x="24" y="738" text-anchor="start" font-weight="700" font-size="15" fill="#162e44">Encoder</text>
+<text x="245" y="738" text-anchor="start" font-weight="700" font-size="15" fill="#162e44">Wall time (ms)</text>
+<text x="632" y="738" text-anchor="start" font-weight="700" font-size="15" fill="#162e44">CPU time (ms)</text>
+<text x="1145" y="738" text-anchor="end" font-weight="700" font-size="15" fill="#162e44">CPU / wall time</text>
+<text x="1314" y="738" text-anchor="end" font-weight="700" font-size="15" fill="#162e44">× real time</text>
+<rect x="14" y="748" width="1312.00" height="36" rx="4" fill="#f1f5f8"/>
+<text x="24" y="771" text-anchor="start" font-weight="650" font-size="15" fill="#b94118">Rust parallel · optimized</text>
+<rect x="245" y="761" width="102.68" height="10" rx="4" fill="#b94118"/>
+<text x="601" y="771" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">331.9</text>
+<rect x="632" y="761" width="246.24" height="10" rx="4" fill="#b94118"/>
+<text x="988" y="771" text-anchor="end" font-weight="650" font-size="15" fill="#b94118">796.1</text>
+<text x="1145" y="771" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">2.40</text>
+<text x="1314" y="771" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">375.2</text>
+<text x="24" y="807" text-anchor="start" font-weight="650" font-size="15" fill="#72518d">Rust parallel · baseline</text>
+<rect x="245" y="797" width="113.29" height="10" rx="4" fill="#72518d"/>
+<text x="601" y="807" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">366.3</text>
+<rect x="632" y="797" width="285.00" height="10" rx="4" fill="#72518d"/>
+<text x="988" y="807" text-anchor="end" font-weight="650" font-size="15" fill="#72518d">921.4</text>
+<text x="1145" y="807" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">2.52</text>
+<text x="1314" y="807" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">340.0</text>
+<rect x="14" y="820" width="1312.00" height="36" rx="4" fill="#f1f5f8"/>
+<text x="24" y="843" text-anchor="start" font-weight="650" font-size="15" fill="#325f95">Rust serial</text>
+<rect x="245" y="833" width="232.24" height="10" rx="4" fill="#325f95"/>
+<text x="601" y="843" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">750.8</text>
+<rect x="632" y="833" width="230.81" height="10" rx="4" fill="#325f95"/>
+<text x="988" y="843" text-anchor="end" font-weight="650" font-size="15" fill="#325f95">746.2</text>
+<text x="1145" y="843" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">0.99</text>
+<text x="1314" y="843" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">165.9</text>
+<text x="24" y="879" text-anchor="start" font-weight="650" font-size="15" fill="#006e75">FLAME (C)</text>
+<rect x="245" y="869" width="237.10" height="10" rx="4" fill="#006e75"/>
+<text x="601" y="879" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">766.5</text>
+<rect x="632" y="869" width="235.74" height="10" rx="4" fill="#006e75"/>
+<text x="988" y="879" text-anchor="end" font-weight="650" font-size="15" fill="#006e75">762.1</text>
+<text x="1145" y="879" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">0.99</text>
+<text x="1314" y="879" text-anchor="end" font-weight="450" font-size="15" fill="#162e44">162.5</text>
+<text x="24" y="919" text-anchor="start" font-weight="450" font-size="14" fill="#41596b">CPU time includes all threads. The CPU to wall time ratio estimates the average number of cores used during encoding.</text>
+</svg>

@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: LGPL-2.0-or-later
+[workspace]
+members = ["reference"]
+default-members = ["."]
+resolver = "3"
+
+[package]
+name = "granule-mp3"
+version = "0.1.0"
+edition = "2024"
+repository = "https://github.com/djschilling/granule-mp3"
+publish = false
+license = "LGPL-2.0-or-later"
+description = "Streaming MP3 encoder for speech and music in safe Rust, with a WAV and PCM command-line tool"
+readme = "README.md"
+keywords = ["mp3", "audio", "encoder", "pcm", "podcast"]
+categories = ["multimedia::audio", "command-line-utilities"]
+include = [
+    "/src/**", "/examples/**", "/tests/**", "/docs/**",
+    "/README.md", "/CHANGELOG.md", "/SECURITY.md", "/COPYING", "/NOTICE.md", "/LICENSING.md",
+    "/Cargo.toml", "/Cargo.lock",
+]
+
+[features]
+# Only for differential tests in the separate FLAME reference package.
+unstable-internals = []
+
+[[bin]]
+name = "granule"
+path = "src/cli/main.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
