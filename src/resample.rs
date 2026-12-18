@@ -73,10 +73,11 @@ impl Downsampler {
         })
     }
 
-    pub fn convert(&mut self, input: &[i16], finish: bool) {
+    pub fn convert(&mut self, input: &[impl crate::pcm::Sample], finish: bool) {
         self.pcm.clear();
         let n = self.channels;
-        self.history.extend(input.iter().copied().map(f32::from));
+        self.history
+            .extend(input.iter().copied().map(crate::pcm::Sample::scaled));
         if finish {
             // Complete the last centered windows without extending the signal.
             self.history.resize(self.history.len() + HALF * n, 0.);
@@ -147,7 +148,7 @@ mod tests {
                     result.extend_from_slice(&filter.pcm);
                     assert!(filter.history.len() <= 64);
                 }
-                filter.convert(&[], true);
+                filter.convert(&[] as &[i16], true);
                 result.extend_from_slice(&filter.pcm);
                 assert!(result == reference.pcm, "{rate} Hz, chunk {size}");
             }

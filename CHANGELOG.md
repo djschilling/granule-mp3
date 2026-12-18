@@ -1,12 +1,15 @@
 # Changelog
 
-## 0.1.1
+## 0.2.0
 
-Unreleased.
+Unreleased. Includes the distribution and stability work previously staged for 0.1.1.
 
+- Accept signed 24-bit PCM and 32-bit float WAV and raw input. Both Rust encoders add `push_i24` and `push_f32`. Exhaustive matches on `EncodeError` must handle the new retryable `InvalidSample` variant.
+- Add optional CLI progress and encoding statistics on stderr.
+- Add UTF-8 ID3v2.4 text tags and optional gapless playback metadata to the CLI and the Rust library. Default output stays tag-free.
 - Add native ARM64 CLI archives for Linux and Windows alongside the x86-64 builds.
 - Install the matching macOS or Linux release binary with `brew install djschilling/tap/granule`. Homebrew verifies the archive without building Rust locally.
-- Add reproducible cross-platform benchmarks and randomized streaming and input validation tests. The MP3 encoder and its audio settings are unchanged from 0.1.0.
+- Add reproducible cross-platform benchmarks and randomized streaming and input validation tests. The existing 16-bit path is tested against 0.1.0 for byte-identical MP3 output.
 
 ## 0.1.0
 

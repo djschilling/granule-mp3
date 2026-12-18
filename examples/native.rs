@@ -2,6 +2,8 @@
 //! Native CBR pipeline with 48 future frames and RDOQ.
 #[path = "../src/cli/stream.rs"]
 mod stream;
+#[path = "../src/cli/wav.rs"]
+pub mod wav;
 
 use granule_mp3::{Channels, Config};
 use std::io;
@@ -20,5 +22,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => return Err("expected 1 or 2 channels".into()),
     };
     let config = Config::new(hz.parse()?, channels, kbps.parse()?)?;
-    stream::encode(config, serial, io::stdin().lock(), io::stdout().lock())
+    stream::encode(
+        config,
+        serial,
+        wav::Format::S16,
+        io::stdin().lock(),
+        io::stdout().lock(),
+        |_| {},
+    )?;
+    Ok(())
 }

@@ -250,9 +250,40 @@ impl ParallelEncoder {
     /// Retry an entire block rejected with [EncodeError::IncompletePair].
     /// Discard the stream on any other error, including a stopped worker.
     pub fn push(&mut self, pcm: &[i16], out: &mut Vec<u8>) -> Result<(), EncodeError> {
+        self.push_pcm(pcm, out)
+    }
+
+    /// Encode signed 24-bit samples stored as sign-extended, right-aligned integers.
+    /// Use the same channel order and output handling as [Self::push].
+    ///
+    /// # Errors
+    /// Values outside -8388608..=8388607 return [EncodeError::InvalidSample]
+    /// without consuming the block. Other errors are as for [Self::push].
+    pub fn push_i24(&mut self, pcm: &[i32], out: &mut Vec<u8>) -> Result<(), EncodeError> {
+        self.push_pcm(pcm, out)
+    }
+
+    /// Encode normalized float PCM, clipping finite values to -1.0..=1.0.
+    /// Use the same channel order and output handling as [Self::push].
+    ///
+    /// # Errors
+    /// Non-finite values return [EncodeError::InvalidSample] without consuming
+    /// the block. Other errors are as for [Self::push].
+    pub fn push_f32(&mut self, pcm: &[f32], out: &mut Vec<u8>) -> Result<(), EncodeError> {
+        self.push_pcm(pcm, out)
+    }
+
+    fn push_pcm<T: crate::pcm::Sample>(
+        &mut self,
+        pcm: &[T],
+        out: &mut Vec<u8>,
+    ) -> Result<(), EncodeError> {
         let n = self.config.channels().count();
         if !pcm.len().is_multiple_of(n) {
             return Err(EncodeError::IncompletePair);
+        }
+        if !pcm.iter().all(|s| s.valid()) {
+            return Err(EncodeError::InvalidSample);
         }
         for chunk in pcm.chunks(SAMPLES_PER_FRAME * n) {
             for frame in self

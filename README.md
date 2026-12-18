@@ -29,10 +29,16 @@ Prebuilt [Granule 0.1.0 binaries](https://github.com/djschilling/granule-mp3/rel
 granule -b 96 episode.wav episode.mp3
 ```
 
-The CLI reads the sample rate and channel count from a 16-bit PCM WAV file. It defaults to 96 kbit/s and refuses to overwrite an existing output file. Use `-` for stdin or stdout. For example, to encode raw mono audio from a pipe, run
+The CLI reads the sample rate and channel count from the WAV header. It defaults to 96 kbit/s and refuses to overwrite an existing output file. Use `-` for stdin or stdout. For example, to encode raw mono audio from a pipe, run
 
 ```sh
 granule --raw --rate 48000 --channels 1 -b 64 - - < voice.pcm > voice.mp3
+```
+
+**In development for 0.2.0** · Build from this checkout with `cargo install --path . --locked` to try 24-bit PCM, 32-bit float, progress reporting and optional metadata. The published 0.1.0 still accepts only 16-bit PCM.
+
+```sh
+granule --progress --stats --gapless --title "Episode 1" interview.wav episode.mp3
 ```
 
 Run `granule --help` for options and `granule --license` for license terms. See the [usage guide](docs/usage.md) for FFmpeg, streaming and error handling.
@@ -64,11 +70,11 @@ See the [WAV](https://github.com/djschilling/granule-mp3/blob/v0.1.0/examples/en
 
 | Property | Supported values |
 |---|---|
-| Input | Signed 16-bit PCM at 44.1 kHz or higher, mono or interleaved stereo |
+| Input | Mono or interleaved stereo at 44.1 kHz or higher. Signed 16-bit PCM, plus 24-bit PCM and 32-bit float on main |
 | Output | MPEG-1 Layer III at 44.1 or 48 kHz, constant bitrate, 32–160 kbit/s mono or 32–320 kbit/s stereo |
 | Latency | 48 frames of lookahead, about 1.25 s at 44.1 kHz, plus processing and reservoir delay |
 
-The CLI downsamples higher rates automatically. In Rust, use `Config::for_input` for the same behavior. See the [usage guide](docs/usage.md) for rate selection. The encoder currently writes audio frames only. It has no VBR, ID3 tags, gapless metadata or MP3 decoder.
+The CLI downsamples higher rates automatically. In Rust, use `Config::for_input` for the same behavior. See the [usage guide](docs/usage.md) for rate selection. The default output contains audio frames only. The development version can add ID3v2.4 text and gapless playback metadata. Granule does not support VBR or MP3 decoding.
 
 ## Performance and development
 

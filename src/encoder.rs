@@ -14,11 +14,13 @@ use std::{collections::VecDeque, fmt};
 mod parallel;
 pub use parallel::ParallelEncoder;
 
-/// Streaming failure. Only [Self::IncompletePair] permits retrying the block.
+/// Streaming failure. Invalid input can be corrected and retried before continuing.
 #[derive(Debug)]
 pub enum EncodeError {
     /// A stereo input block ended after a left sample. No samples were consumed.
     IncompletePair,
+    /// An out-of-range 24-bit integer or non-finite float. No samples were consumed.
+    InvalidSample,
     /// A background worker stopped before returning its result.
     WorkerStopped,
     /// The encoder could not allocate bits across the lookahead window.
@@ -31,6 +33,7 @@ pub enum EncodeError {
 impl fmt::Display for EncodeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::InvalidSample => f.write_str("expected finite float or signed 24-bit PCM"),
             Self::WorkerStopped => f.write_str("encoding thread stopped unexpectedly"),
             Self::IncompletePair => f.write_str("incomplete stereo PCM pair"),
             Self::Planning(e) => e.fmt(f),
@@ -45,7 +48,7 @@ impl std::error::Error for EncodeError {
             Self::Planning(e) => Some(e),
             Self::Quantization(e) => Some(e),
             Self::Bitstream(e) => Some(e),
-            Self::WorkerStopped | Self::IncompletePair => None,
+            Self::WorkerStopped | Self::IncompletePair | Self::InvalidSample => None,
         }
     }
 }
@@ -142,9 +145,40 @@ impl Encoder {
     /// [EncodeError::IncompletePair] rejects the entire block before consuming
     /// input. Retry with complete pairs. Discard the stream after other errors.
     pub fn push(&mut self, pcm: &[i16], out: &mut Vec<u8>) -> Result<(), EncodeError> {
+        self.push_pcm(pcm, out)
+    }
+
+    /// Encode signed 24-bit samples stored as sign-extended, right-aligned integers.
+    /// Use the same channel order and output handling as [Self::push].
+    ///
+    /// # Errors
+    /// Values outside -8388608..=8388607 return [EncodeError::InvalidSample]
+    /// without consuming the block. Other errors are as for [Self::push].
+    pub fn push_i24(&mut self, pcm: &[i32], out: &mut Vec<u8>) -> Result<(), EncodeError> {
+        self.push_pcm(pcm, out)
+    }
+
+    /// Encode normalized float PCM, clipping finite values to -1.0..=1.0.
+    /// Use the same channel order and output handling as [Self::push].
+    ///
+    /// # Errors
+    /// Non-finite values return [EncodeError::InvalidSample] without consuming
+    /// the block. Other errors are as for [Self::push].
+    pub fn push_f32(&mut self, pcm: &[f32], out: &mut Vec<u8>) -> Result<(), EncodeError> {
+        self.push_pcm(pcm, out)
+    }
+
+    fn push_pcm<T: crate::pcm::Sample>(
+        &mut self,
+        pcm: &[T],
+        out: &mut Vec<u8>,
+    ) -> Result<(), EncodeError> {
         let n = self.pipeline.config.channels().count();
         if !pcm.len().is_multiple_of(n) {
             return Err(EncodeError::IncompletePair);
+        }
+        if !pcm.iter().all(|s| s.valid()) {
+            return Err(EncodeError::InvalidSample);
         }
         for chunk in pcm.chunks(SAMPLES_PER_FRAME * n) {
             for analysis in self

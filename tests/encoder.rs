@@ -277,3 +277,56 @@ fn random_chunks_and_downsampling_preserve_the_stream_across_lookahead() {
         assert!(output == expected[offset..], "{cfg:?} at flush");
     }
 }
+
+#[test]
+fn high_precision_inputs_preserve_low_bits_and_reject_bad_blocks_atomically() {
+    for rate in [44100, 96000] {
+        let config = Config::for_input(rate, Stereo, 192).unwrap();
+        let pcm: Vec<i32> = (0..2 * (N * 55 + 13))
+            .map(|i| ((i.wrapping_mul(180001)) % (1 << 24)) as i32 - (1 << 23))
+            .collect();
+        let floats: Vec<_> = pcm.iter().map(|&s| s as f32 / 8388608.).collect();
+        let mut serial = Encoder::new(config);
+        let mut parallel = Encoder::parallel(config).unwrap();
+        let (mut expected, mut actual) = (Vec::new(), Vec::new());
+        for v in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let mut bad = floats.clone();
+            *bad.last_mut().unwrap() = v;
+            assert!(matches!(
+                parallel.push_f32(&bad, &mut actual),
+                Err(EncodeError::InvalidSample)
+            ));
+        }
+        for v in [-8388609, 8388608] {
+            let mut bad = pcm.clone();
+            *bad.last_mut().unwrap() = v;
+            assert!(matches!(
+                serial.push_i24(&bad, &mut expected),
+                Err(EncodeError::InvalidSample)
+            ));
+        }
+        assert!(matches!(
+            serial.push_f32(&[0.], &mut expected),
+            Err(EncodeError::IncompletePair)
+        ));
+        assert!(matches!(
+            parallel.push_i24(&[0], &mut actual),
+            Err(EncodeError::IncompletePair)
+        ));
+        assert!(expected.is_empty() && actual.is_empty());
+        serial.push_i24(&pcm, &mut expected).unwrap();
+        serial.finish(&mut expected).unwrap();
+        for part in floats.chunks(202) {
+            parallel.push_f32(part, &mut actual).unwrap();
+        }
+        parallel.finish(&mut actual).unwrap();
+        assert!(actual == expected);
+
+        let mut reduced = Vec::new();
+        let truncated: Vec<_> = pcm.iter().map(|x| (x >> 8) as i16).collect();
+        let mut enc = Encoder::new(config);
+        enc.push(&truncated, &mut reduced).unwrap();
+        enc.finish(&mut reduced).unwrap();
+        assert!(actual != reduced);
+    }
+}

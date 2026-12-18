@@ -3,7 +3,9 @@
 //!
 //! Use one [Encoder] per recording. Pass signed 16-bit samples to
 //! [Encoder::push], interleaving left and right for stereo. The lookahead
-//! and bit reservoir can delay output. Always call [Encoder::finish].
+//! and bit reservoir can delay output. For higher precision, use
+//! [Encoder::push_i24] or [Encoder::push_f32] on the same stream.
+//! Always call [Encoder::finish].
 //!
 //! ```
 //! use granule_mp3::{Channels, Config, Encoder, inspect};
@@ -46,6 +48,8 @@ mod codec;
 mod encoder;
 mod frame;
 mod math;
+pub mod metadata;
+mod pcm;
 mod resample;
 
 #[cfg(not(feature = "unstable-internals"))]
@@ -74,7 +78,7 @@ const BITRATES: [u16; 14] = [
 /// PCM channel layout, also used for the encoded output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Channels {
-    /// One signed 16-bit sample per sample time.
+    /// One sample per sample time.
     Mono,
     /// Interleaved left and right samples, left first.
     Stereo,

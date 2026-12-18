@@ -264,14 +264,188 @@ fn wav_header_handles_short_reads_truncation_and_mutated_chunk_sizes() {
             let other = wav_reader::header(&mut fragmented).map_err(|e| e.kind());
             assert_eq!(result, other, "byte {i}, mask {mask}");
             if mask == 0 {
-                assert_eq!(result, Ok((44100, Channels::Stereo, 8)));
+                assert_eq!(
+                    result,
+                    Ok((44100, Channels::Stereo, wav_reader::Format::S16, 8))
+                );
             }
-            if let Ok((_, channels, size)) = result {
-                assert!(size > 0 && size.is_multiple_of(2 * channels.count() as u64));
+            if let Ok((_, channels, format, size)) = result {
+                assert!(
+                    size > 0 && size.is_multiple_of((format.bytes() * channels.count()) as u64)
+                );
                 let mut tail = Vec::new();
                 fragmented.read_to_end(&mut tail).unwrap();
                 assert_eq!(tail, contiguous);
             }
         }
     }
+}
+
+fn wide_wav(tag: u16, bits: u16, valid: Option<u16>, raw: &[u8]) -> Vec<u8> {
+    let mut bytes = b"RIFF....WAVEfmt ".to_vec();
+    let stride = bits / 4;
+    bytes.extend(if valid.is_some() { 40u32 } else { 16u32 }.to_le_bytes());
+    bytes.extend(if valid.is_some() { 0xfffe } else { tag }.to_le_bytes());
+    bytes.extend(2u16.to_le_bytes());
+    bytes.extend(44100u32.to_le_bytes());
+    bytes.extend((44100 * u32::from(stride)).to_le_bytes());
+    bytes.extend(stride.to_le_bytes());
+    bytes.extend(bits.to_le_bytes());
+    if let Some(valid) = valid {
+        bytes.extend(22u16.to_le_bytes());
+        bytes.extend(valid.to_le_bytes());
+        bytes.extend(3u32.to_le_bytes());
+        bytes.extend(u32::from(tag).to_le_bytes());
+        bytes.extend([0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113]);
+    }
+    bytes.extend(b"data");
+    bytes.extend((raw.len() as u32).to_le_bytes());
+    bytes.extend(raw);
+    let len = bytes.len() as u32 - 8;
+    bytes[4..8].copy_from_slice(&len.to_le_bytes());
+    bytes
+}
+
+#[test]
+fn packed_and_extensible_wav_and_raw_keep_the_same_amplitude() {
+    let samples: Vec<_> = (0..2 * 38401).map(|i| (i * 997) as i16).collect();
+    let narrow: Vec<_> = samples.iter().flat_map(|x| x.to_le_bytes()).collect();
+    let packed: Vec<_> = samples
+        .iter()
+        .flat_map(|&x| {
+            let [lo, hi] = x.to_le_bytes();
+            [0, lo, hi]
+        })
+        .collect();
+    let aligned: Vec<_> = samples
+        .iter()
+        .flat_map(|&x| (i32::from(x) << 16).to_le_bytes())
+        .collect();
+    let floats: Vec<_> = samples
+        .iter()
+        .flat_map(|&x| (f32::from(x) / 32768.).to_le_bytes())
+        .collect();
+    let expected = pipe(&["-", "-"], &wav(&narrow));
+    assert!(expected.status.success());
+    for input in [
+        wide_wav(1, 24, None, &packed),
+        wide_wav(1, 24, Some(24), &packed),
+        wide_wav(1, 32, Some(24), &aligned),
+        wide_wav(3, 32, None, &floats),
+        wide_wav(3, 32, Some(32), &floats),
+    ] {
+        let result = pipe(&["-", "-"], &input);
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(result.stdout == expected.stdout);
+    }
+    for (name, data) in [("s24le", packed), ("f32le", floats)] {
+        let args = [
+            "--serial",
+            "--raw",
+            "--format",
+            name,
+            "--channels",
+            "2",
+            "--rate",
+            "44100",
+            "-",
+            "-",
+        ];
+        let result = pipe(&args, &data);
+        assert!(result.status.success() && result.stdout == expected.stdout);
+        assert!(!pipe(&args, &data[1..]).status.success());
+    }
+}
+
+#[test]
+fn invalid_extensions_and_nonfinite_samples_are_errors() {
+    let mut bad = wide_wav(1, 24, Some(24), &[0; 6]);
+    bad[59] ^= 1;
+    for input in [
+        bad,
+        wide_wav(1, 24, Some(18), &[0; 6]),
+        wide_wav(3, 32, None, &[f32::NAN.to_le_bytes(), [0; 4]].concat()),
+    ] {
+        assert!(!pipe(&["-", "-"], &input).status.success());
+    }
+    for args in [
+        &["--format", "s24le", "-", "-"][..],
+        &["--year", "2xxx", "-", "-"],
+        &[
+            "--gapless",
+            "--raw",
+            "--rate",
+            "48000",
+            "--channels",
+            "1",
+            "-",
+            "-",
+        ],
+    ] {
+        let result = pipe(args, &[0; 6]);
+        assert!(!result.status.success() && result.stdout.is_empty());
+    }
+}
+
+#[test]
+fn reporting_and_tags_preserve_the_audio_frames_and_stdout() {
+    use granule_mp3::metadata::{Tags, gapless_frame};
+    let raw = [0; 4 * 1153];
+    let input = wav(&raw);
+    let plain = pipe(&["-", "-"], &input);
+    let tagged = pipe(
+        &[
+            "--progress",
+            "--stats",
+            "--title",
+            "Hörspiel",
+            "--gapless",
+            "-",
+            "-",
+        ],
+        &input,
+    );
+    let log = String::from_utf8(tagged.stderr).unwrap();
+    assert!(tagged.status.success(), "{log}");
+    for text in [
+        "100%",
+        "1153 samples/channel",
+        "96 kbit/s",
+        "realtime",
+        &format!("{} bytes", tagged.stdout.len()),
+    ] {
+        assert!(log.contains(text), "{log}");
+    }
+    let id3 = Tags {
+        title: "Hörspiel",
+        ..Tags::default()
+    }
+    .id3v2()
+    .unwrap();
+    let info = gapless_frame(Config::new(44100, Channels::Stereo, 96).unwrap(), 1153).unwrap();
+    assert!(tagged.stdout == [id3, info, plain.stdout].concat());
+    let path = env::temp_dir().join(format!("granule-gapless-{}.mp3", std::process::id()));
+    let file = pipe(
+        &[
+            "--raw",
+            "--rate",
+            "44100",
+            "--channels",
+            "2",
+            "--title",
+            "Hörspiel",
+            "--gapless",
+            "-",
+            path.to_str().unwrap(),
+        ],
+        &raw,
+    );
+    assert!(file.status.success() && file.stdout.is_empty());
+    let filled = fs::read(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert!(filled == tagged.stdout);
 }

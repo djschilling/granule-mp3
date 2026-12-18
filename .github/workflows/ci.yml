@@ -54,6 +54,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg mpg123
+      - name: Verify wide WAV formats, ID3 and gapless sample counts
+        run: python3 scripts/check-metadata.py
       - name: Check out the 0.1.0 audio baseline
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

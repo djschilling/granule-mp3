@@ -1,5 +1,7 @@
 # Encoding audio
 
+This guide covers the development version. For the published 0.1.0 CLI, see the [0.1.0 guide](https://github.com/djschilling/granule-mp3/blob/v0.1.0/docs/usage.md). To try the new formats and metadata without replacing an installed CLI, run `cargo build --release --locked` in the checkout and use `target/release/granule`.
+
 ## Install the CLI
 
 ### Homebrew on macOS and Linux
@@ -35,15 +37,17 @@ Replace `FILE` with the downloaded filename. Extract the archive into an empty d
 ## Command line
 
 ```text
-granule [--serial] [-b KBPS] INPUT OUTPUT
-granule [--serial] [-b KBPS] --raw --rate HZ --channels N INPUT OUTPUT
+granule [OPTIONS] INPUT OUTPUT
+granule [OPTIONS] --raw --rate HZ --channels N [--format FORMAT] INPUT OUTPUT
 ```
 
 Use `--` before filenames beginning with a dash.
 
 - `-b` or `--bitrate` sets the total bitrate in kbit/s. The default is 96. Supported values are 32, 40, 48, 56, 64, 80, 96, 112, 128 and 160. Stereo also accepts 192, 224, 256 and 320.
-- WAV input must be little-endian RIFF/WAVE with a PCM format tag of 1, 16 bits per sample and a known data size. The first `data` chunk after `fmt ` supplies the audio. Metadata is skipped. Use a converter for float, extensible WAV, RF64 or files with multiple audio streams.
-- Raw input requires `--rate HZ` and `--channels 1` or `--channels 2`. Supply signed 16-bit little-endian samples. Stereo order is left, right, left, right.
+- WAV input supports little-endian RIFF/WAVE with signed 16-bit or 24-bit PCM, or 32-bit IEEE float. WAVE_FORMAT_EXTENSIBLE can also carry 24 significant bits left-aligned in 32 bits. The first `data` chunk after `fmt ` must have a known size. Other metadata is skipped. RF64 and multichannel input need conversion.
+- Raw input requires `--rate HZ` and `--channels 1` or `--channels 2`. Select `--format s16le` (default), `s24le` (three bytes per sample) or `f32le`. Stereo order is left, right, left, right.
+- Float samples are normalized to ±1. Finite values outside that range are clipped. NaNs and infinities are errors. The encoder converts high-precision inputs directly to floating point for analysis, preserving values between 16-bit steps.
+- `--progress` reports elapsed audio time and the percentage when the input length is known. `--stats` prints the input sample count, duration, input and output rates, channel count, bitrate, output size including metadata, encoding time and speed. Both use stderr, leaving stdout available for audio.
 - The CLI reads and writes in blocks. It reports errors on stderr and exits with a nonzero status. It refuses to overwrite files and attempts to remove a newly created file on failure. Discard any partial bytes already sent to a pipe. Shell redirection can itself overwrite a file.
 
 The CLI and `Config::for_input(hz, channels, kbps)` accept input from 44,100 Hz upwards. They preserve 44.1 and 48 kHz. Multiples of 44.1 kHz such as 88.2 and 176.4 kHz go to 44.1 kHz. Rates between 44.1 and 48 kHz also go to 44.1 kHz. All remaining higher rates go to 48 kHz, including 96 and 192 kHz. The stream uses a Blackman-windowed sinc filter with 16 samples of lookahead per channel. Call `input_sample_rate()` for the input rate and `sample_rate()` for the MP3 rate. Use `Config::new` to require matching rates.
@@ -53,6 +57,21 @@ To convert another format or a lower sample rate, let FFmpeg send raw PCM to the
 ```sh
 ffmpeg -v error -i interview.flac -ar 44100 -ac 2 -f s16le - |
   granule --raw --rate 44100 --channels 2 -b 128 - interview.mp3
+```
+
+## Metadata and gapless playback
+
+```sh
+granule --title "Evening set" --artist "River" --album "Live" --track 2 --year 2026 \
+  --genre Jazz --gapless --progress --stats set.wav set.mp3
+```
+
+Each text option adds a UTF-8 ID3v2.4 field. Supply a four-digit year. Use `--gapless` independently to prepend a CBR Info frame with the encoder delay and final padding. Compatible players can trim both ends. The frame uses its own bitrate when necessary. The audio frames are unchanged. Without any of these flags Granule writes a tag-free stream.
+
+For WAV or a regular raw file, Granule knows the input length and can write gapless MP3 to stdout. For raw stdin or another stream with unknown length, choose a file destination so Granule can update the Info frame after encoding. The Info byte count is limited to 32 bits (less than 4 GiB excluding ID3).
+
+```sh
+granule --raw --format f32le --rate 96000 --channels 2 --gapless - live.mp3 < live.f32le
 ```
 
 ## Streaming with Rust
@@ -82,9 +101,25 @@ fn record(blocks: impl IntoIterator<Item = Vec<i16>>, mut out: impl Write)
 }
 ```
 
+In 0.2.0, both encoders also accept `push_i24(&[i32], out)` for sign-extended samples from −8,388,608 through 8,388,607 and `push_f32(&[f32], out)` for normalized floats. You can retry blocks rejected with `EncodeError::InvalidSample` or `EncodeError::IncompletePair` without losing samples. The following example knows the sample count before writing metadata.
+
+```rust
+use granule_mp3::{Channels, Config, Encoder, metadata::{Tags, gapless_frame}};
+
+fn encode_mono(pcm: &[f32]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let config = Config::for_input(96_000, Channels::Mono, 64)?;
+    let mut mp3 = Tags { title: "Morning", ..Tags::default() }.id3v2()?;
+    mp3.extend(gapless_frame(config, pcm.len() as u64)?);
+    let mut encoder = Encoder::new(config);
+    encoder.push_f32(pcm, &mut mp3)?;
+    encoder.finish(&mut mp3)?;
+    Ok(mp3)
+}
+```
+
 The public API includes `Config`, `Channels`, `Encoder`, `ParallelEncoder`, `inspect` and their error and result types. `SAMPLES_PER_FRAME` counts samples per channel and `DEFAULT_LOOKAHEAD` counts future frames. The default build keeps individual encoder stages private.
 
-Both methods append complete MP3 frames. The first calls can produce zero bytes. Keep any unmatched stereo sample for the next input block. `EncodeError::IncompletePair` rejects the entire block without consuming it. After other encoding errors discard the stream. `finish` consumes the encoder, drains worker threads and flushes the reservoir.
+Both methods append complete MP3 frames. The first calls can produce zero bytes. Keep any unmatched stereo sample for the next input block. After errors other than the two input validation errors, discard the stream. `finish` consumes the encoder, drains worker threads and flushes the reservoir.
 
 Each frame represents 1,152 samples per channel at the MP3 rate. The 48-frame lookahead spans 55,296 samples per channel. Parallel mode buffers up to four additional frames, about 105 ms at 44.1 kHz or 96 ms at 48 kHz. Analysis and the bit reservoir can delay physical output further. The encoder pads the last partial frame and emits one delay frame. Players may expose leading or trailing padding.
 

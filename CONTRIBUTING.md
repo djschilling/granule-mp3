@@ -60,4 +60,6 @@ python3 scripts/check-audio.py --native
 python3 scripts/check-audio.py --native --serial
 ```
 
-The Audio decoders job runs both modes on Linux for pushes and pull requests. Both decoders must accept all 48 profiles. For the 0.1.1 development cycle, the job also builds the pinned 0.1.0 example with the same compiler and checks that every MP3 is byte-identical. Pass `--baseline PATH` to compare each MP3 with a previous build of the streaming example. See the [benchmark protocol](benchmarks/README.md) for speed, memory and quality measurements and the [release checklist](docs/releasing.md) for distribution.
+Run `python3 scripts/check-metadata.py` with FFmpeg, ffprobe and mpg123 installed to test 24-bit and float files, all ID3 fields and exact decoded sample counts.
+
+The Audio decoders job runs both modes on Linux for pushes and pull requests. Both decoders must accept all 48 profiles. The job also builds the pinned 0.1.0 example with the same compiler and checks that every MP3 is byte-identical. Pass `--baseline PATH` to compare each MP3 with a previous build of the streaming example. See the [benchmark protocol](benchmarks/README.md) for speed, memory and quality measurements and the [release checklist](docs/releasing.md) for distribution.

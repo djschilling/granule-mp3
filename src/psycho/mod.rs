@@ -425,7 +425,7 @@ impl Model {
 
     pub(crate) fn push_reusing(
         &mut self,
-        input: &[i16],
+        input: &[impl crate::pcm::Sample],
         buffers: &mut Buffers,
     ) -> Result<Vec<Frame>, IncompletePair> {
         let n = self.profile.config.channels().count();
@@ -434,26 +434,27 @@ impl Model {
         }
         if let Some(mut filter) = self.resampler.take() {
             filter.convert(input, false);
-            let frames = self.append(&filter.pcm, buffers);
+            let frames = self.append(filter.pcm.iter().copied(), buffers);
             self.resampler = Some(filter);
             Ok(frames)
         } else {
-            Ok(self.append(input, buffers))
+            Ok(self.append(
+                input.iter().copied().map(crate::pcm::Sample::scaled),
+                buffers,
+            ))
         }
     }
 
-    fn append<T: Copy + Into<f32>>(
+    fn append(
         &mut self,
-        mut input: &[T],
+        mut input: impl ExactSizeIterator<Item = f32>,
         buffers: &mut Buffers,
     ) -> Vec<Frame> {
         let n = self.profile.config.channels().count();
         let mut frames = vec![];
-        while !input.is_empty() {
+        while input.len() > 0 {
             let take = (NEEDED * n - self.pcm.len()).min(input.len());
-            self.pcm
-                .extend(input[..take].iter().copied().map(Into::into));
-            input = &input[take..];
+            self.pcm.extend(input.by_ref().take(take));
             if self.pcm.len() == NEEDED * n {
                 frames.push(self.frame(buffers));
             }
@@ -470,8 +471,8 @@ impl Model {
         let n = self.profile.config.channels().count();
         let mut frames = vec![];
         if let Some(mut filter) = self.resampler.take() {
-            filter.convert(&[], true);
-            frames = self.append(&filter.pcm, &mut Buffers::default());
+            filter.convert(&[] as &[i16], true);
+            frames = self.append(filter.pcm.iter().copied(), &mut Buffers::default());
         }
         let remaining = self.pcm.len() / n - LEAD;
         for _ in 0..=remaining.div_ceil(SAMPLES_PER_FRAME) + extra {
