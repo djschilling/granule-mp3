@@ -18,6 +18,11 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal
       - run: rustup override set stable
+      - name: Link Clang's CPU feature detection runtime for FLAME on Intel Macs
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        run: |
+          echo 'MACOSX_DEPLOYMENT_TARGET=15.0' >> "$GITHUB_ENV"
+          echo "RUSTFLAGS=-C link-arg=$(clang -print-resource-dir)/lib/darwin/libclang_rt.osx.a" >> "$GITHUB_ENV"
       - run: ./scripts/setup-reference.sh
       - run: cargo build --locked --offline --release -p flame-reference --example compare
       - run: cargo build --locked --offline --release --example native
