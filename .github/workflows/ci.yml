@@ -54,5 +54,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg mpg123
-      - run: python3 scripts/check-audio.py --native
-      - run: python3 scripts/check-audio.py --native --serial
+      - name: Check out the 0.1.0 audio baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: bfa1fee238eb3084286a22e7233d8f61b8130cb8
+          path: target/baseline
+          persist-credentials: false
+      - run: cargo +stable build --release --example native --locked --offline
+        working-directory: target/baseline
+      - name: Decode all profiles and check for byte changes since 0.1.0
+        run: |
+          baseline=target/baseline/target/release/examples/native
+          python3 scripts/check-audio.py --native --baseline "$baseline"
+          python3 scripts/check-audio.py --native --serial --baseline "$baseline"

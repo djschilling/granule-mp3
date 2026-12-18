@@ -11,7 +11,7 @@ brew install djschilling/tap/granule
 granule --version
 ```
 
-Homebrew compiles the release from source. Run `brew upgrade djschilling/tap/granule` to update or `brew uninstall djschilling/tap/granule` to remove it.
+For 0.1.0 the tap downloads a checksum-verified binary on macOS (Apple Silicon and Intel) and Linux x86-64. Only Linux ARM64 needs the Rust build dependency. Run `brew upgrade djschilling/tap/granule` to update or `brew uninstall djschilling/tap/granule` to remove it.
 
 ### Cargo
 

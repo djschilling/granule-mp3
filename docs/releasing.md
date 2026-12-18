@@ -4,7 +4,7 @@ The [`granule-mp3` crate](https://crates.io/crates/granule-mp3) provides the `gr
 
 ## Prepare a revision
 
-1. Set the version in the root Cargo manifest and update the lockfile. Add a `## X.Y.Z` section to [CHANGELOG.md](../CHANGELOG.md). Its text up to the next version heading becomes the release notes. Use absolute links in that section.
+1. Set the version in the root Cargo manifest and update the lockfile. Add a `## X.Y.Z` section to [CHANGELOG.md](../CHANGELOG.md). Its text up to the next version heading becomes the release notes. Use absolute links in that section. Replace the Unreleased marker with the intended notes before tagging.
 2. Review [source correspondence and upstream questions](upstream.md), [licensing](../LICENSING.md), [attribution](../NOTICE.md), the [security policy](../SECURITY.md) and new audio fixtures. Keep the upstream license and FFT notices intact.
 3. Run the [native, decoder and C comparison tests](https://github.com/djschilling/granule-mp3/blob/main/CONTRIBUTING.md). Build the examples and CLI, then run `python3 scripts/check-examples.py`. For encoder changes, repeat the [benchmarks](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/README.md).
 4. Confirm the new version is unused on [crates.io](https://crates.io/crates/granule-mp3/versions) and has no existing Git tag. Check the package in a clean checkout.
@@ -22,14 +22,14 @@ Check that the crate contains the library, CLI, examples, tests, license and not
 
 Direct pushes to `main` are allowed. The [branch settings](https://github.com/djschilling/granule-mp3/blob/main/.github/main-protection.json) block force pushes and deletion. Check native CI and the FLAME comparison on the chosen revision before tagging. Run the comparison manually when its path filter skips a relevant change.
 
-- A manual run of [Package Granule](https://github.com/djschilling/granule-mp3/actions/workflows/packages.yml) builds test artifacts only.
+- A manual run of [Package Granule](https://github.com/djschilling/granule-mp3/actions/workflows/packages.yml) on `main` builds test artifacts only. Run `gh workflow run packages.yml --ref main` to test without creating a tag or draft.
 - Pushing a new tag in the form `vX.Y.Z` builds the same artifacts and creates an **unpublished GitHub draft**. The tag and source commit are public. Use the exact tested commit. Never move a published tag.
-- Each platform builds a portable CLI, runs its integration tests and checks a short PCM encode. The assembly job checks the version, commit, links and checksums. Only the job that creates the draft has write access.
+- Each platform builds a portable CLI, runs the Rust tests and checks a short PCM encode. The assembly job verifies the executable architecture, version, commit, links and checksums. Homebrew installs the staged archives on all four Mac and Linux targets. WinGet validates both Windows entries and installs the x64 ZIP from a local server. Only the job that creates the draft has write access.
 - The combined `granule-distribution` artifact lasts seven days. It includes a Cargo package, release notes, draft Homebrew and WinGet recipes and `ARTIFACT_SHA256SUMS`. These extras stay out of the release downloads.
 
-From the extracted Actions artifact, run `shasum -a 256 -c ARTIFACT_SHA256SUMS` on macOS or `sha256sum -c ARTIFACT_SHA256SUMS` on Linux. For the six GitHub downloads, verify `SHA256SUMS` instead. On Windows use `Get-FileHash`.
+From the extracted Actions artifact, run `shasum -a 256 -c ARTIFACT_SHA256SUMS` on macOS or `sha256sum -c ARTIFACT_SHA256SUMS` on Linux. For the public downloads, `SHA256SUMS` lists the six CLI archives and the source archive. On Windows use `Get-FileHash`.
 
-Check that the draft points to the tag and contains four unsigned CLI archives (Linux x86-64, macOS Apple Silicon and Intel, Windows x64), the exact source archive and `SHA256SUMS`. Check the revision and compiler in each `BUILD.txt`. Extract source separately, run `cargo test --release --locked --offline` and rebuild the CLI with the command from `BUILD.txt`. Keep source, build files and notices available alongside the binaries.
+Check that the draft points to the tag and contains six unsigned CLI archives (ARM64 and x86-64 for each of Linux, macOS and Windows), the exact source archive and `SHA256SUMS`. Check the revision and compiler in each `BUILD.txt`. Extract source separately, run `cargo test --release --locked --offline` and rebuild the CLI with the command from `BUILD.txt`. Keep source, build files and notices available alongside the binaries.
 
 ## After approval to publish
 
@@ -40,10 +40,10 @@ Check that the draft points to the tag and contains four unsigned CLI archives (
 
 ## Homebrew and WinGet
 
-Publishing a GitHub release triggers [Test published packages](https://github.com/djschilling/granule-mp3/actions/workflows/recipes.yml). To repeat the checks, run the workflow manually on a revision whose Cargo version matches the public release. The workflow downloads the source and Windows archives, verifies both against `SHA256SUMS` and runs `python scripts/package.py recipes`. It validates the local manifests on Windows, installs the CLI, encodes a sample and uninstalls it.
+Publishing a GitHub release triggers [Test published packages](https://github.com/djschilling/granule-mp3/actions/workflows/recipes.yml). To repeat the checks, run the workflow manually on a revision whose Cargo version matches the public release. The workflow downloads the source and all six CLI archives, verifies them against `SHA256SUMS` and runs `python scripts/package.py recipes`. It validates the local manifests on Windows, installs the CLI, encodes a sample and uninstalls it.
 
 Download the successful run's `granule-recipes-X.Y.Z` artifact within 30 days. Use these files for distribution. A new build of the same version can have different checksums.
 
-1. Copy `Formula/granule.rb` to the [Homebrew tap](https://github.com/djschilling/homebrew-tap). Verify the URL and source hash, then commit the formula. The tap tests installation, encoding, audit and removal on macOS and Linux.
+1. Copy `Formula/granule.rb` to the [Homebrew tap](https://github.com/djschilling/homebrew-tap). Verify all four URLs and archive hashes, then commit the formula. The tap tests installation, encoding, audit and removal on macOS and Linux.
 2. Copy only `manifests/d/djschilling/Granule/X.Y.Z/` to a new branch of a fork of [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs). Check for duplicate submissions and follow the [submission checklist](https://github.com/microsoft/winget-pkgs/blob/master/doc/FirstContribution.md). Include the Windows test run in the pull request.
 3. After Microsoft publishes the package, verify `winget show --id djschilling.Granule --exact --source winget` and test installation from the public catalog before documenting availability.

@@ -233,3 +233,45 @@ fn high_rate_wav_and_raw_pipes_match_streaming_library() {
         }
     }
 }
+
+#[path = "../src/cli/wav.rs"]
+mod wav_reader;
+
+#[test]
+fn wav_header_handles_short_reads_truncation_and_mutated_chunk_sizes() {
+    use std::io::{BufReader, Read};
+
+    let valid = wav(&[0; 8]);
+    let header_len = valid.windows(4).position(|s| s == b"data").unwrap() + 8;
+    for end in 0..header_len {
+        assert!(wav_reader::header(&mut &valid[..end]).is_err());
+    }
+    // Deliver one byte at a time, even when read_exact requests more.
+    struct Bytes<'a>(&'a [u8]);
+    impl Read for Bytes<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = buf.len().min(1);
+            self.0.read(&mut buf[..n])
+        }
+    }
+    for i in 0..header_len {
+        for mask in [0, 1, 0x80, 0xff] {
+            let mut input = valid.clone();
+            input[i] ^= mask;
+            let mut contiguous = input.as_slice();
+            let mut fragmented = BufReader::new(Bytes(&input));
+            let result = wav_reader::header(&mut contiguous).map_err(|e| e.kind());
+            let other = wav_reader::header(&mut fragmented).map_err(|e| e.kind());
+            assert_eq!(result, other, "byte {i}, mask {mask}");
+            if mask == 0 {
+                assert_eq!(result, Ok((44100, Channels::Stereo, 8)));
+            }
+            if let Ok((_, channels, size)) = result {
+                assert!(size > 0 && size.is_multiple_of(2 * channels.count() as u64));
+                let mut tail = Vec::new();
+                fragmented.read_to_end(&mut tail).unwrap();
+                assert_eq!(tail, contiguous);
+            }
+        }
+    }
+}

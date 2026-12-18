@@ -16,6 +16,8 @@ RUSTDOCFLAGS="-D warnings -D missing-docs" cargo doc --no-deps --locked --offlin
 cargo test --release --doc --all-features --locked --offline
 ```
 
+The release test suite includes deterministic stress tests. It mutates WAV headers and MP3 frames and compares serial and parallel encoding across random chunk sizes, resampling ratios and lookahead boundaries. To run just these integration test files, use `cargo test --release --test cli --test frames --test encoder`.
+
 The Native Rust workflow runs the stable checks on Linux, macOS and Windows. It also tests the minimum supported compiler on Linux with `cargo +1.91.0 test --locked --offline --release --all-features`. Install that toolchain with `rustup toolchain install 1.91.0 --profile minimal`.
 
 The [stage tests](tests/codec) run as unit tests with access to private modules. The separate reference package enables `unstable-internals` to compare each stage against C. Applications should use the default features. Run `cargo test --release --lib codec_tests::quantization` for one group of native tests.
@@ -58,4 +60,4 @@ python3 scripts/check-audio.py --native
 python3 scripts/check-audio.py --native --serial
 ```
 
-The Audio decoders job runs both modes on Linux for pushes and pull requests. Both decoders must accept all 48 profiles. Pass `--baseline PATH` to compare each MP3 with a previous build of the streaming example. See the [benchmark protocol](benchmarks/README.md) for speed, memory and quality measurements and the [release checklist](docs/releasing.md) for distribution.
+The Audio decoders job runs both modes on Linux for pushes and pull requests. Both decoders must accept all 48 profiles. For the 0.1.1 development cycle, the job also builds the pinned 0.1.0 example with the same compiler and checks that every MP3 is byte-identical. Pass `--baseline PATH` to compare each MP3 with a previous build of the streaming example. See the [benchmark protocol](benchmarks/README.md) for speed, memory and quality measurements and the [release checklist](docs/releasing.md) for distribution.

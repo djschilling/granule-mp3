@@ -56,3 +56,32 @@ fn rejects_wrong_profile_and_reserved_bitrates() {
         assert!(inspect(mono, &bad).is_err());
     }
 }
+
+#[test]
+fn mutated_streams_report_consistent_frame_boundaries() {
+    for (cfg, stream) in [
+        (Config::new(44100, Channels::Stereo, 96).unwrap(), STEREO),
+        (Config::new(48000, Channels::Mono, 64).unwrap(), MONO),
+    ] {
+        let mut bytes = stream.to_vec();
+        for index in 0..stream.len() {
+            bytes[index] ^= 1 << (index % 8);
+            match inspect(cfg, &bytes) {
+                Ok(info) => {
+                    assert_eq!(
+                        info.frames * cfg.frame_bytes() + info.padded_frames,
+                        bytes.len()
+                    );
+                    assert!(info.max_main_data_begin <= 511);
+                }
+                Err(error) => {
+                    assert!(error.offset < bytes.len());
+                    if error.offset > 0 {
+                        inspect(cfg, &bytes[..error.offset]).unwrap();
+                    }
+                }
+            }
+            bytes[index] = stream[index];
+        }
+    }
+}

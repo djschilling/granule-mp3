@@ -89,6 +89,7 @@ jobs:
             $base = "https://github.com/djschilling/granule-mp3/releases/download/v$env:VERSION/"
             (Get-Content $yaml -Raw).Replace($base, 'http://127.0.0.1:8086/') | Set-Content $yaml
             Start-Process python -ArgumentList '-m http.server 8086 --bind 127.0.0.1 --directory target/dist'
+            Invoke-WebRequest http://127.0.0.1:8086/SHA256SUMS -MaximumRetryCount 10 -RetryIntervalSec 1 | Out-Null
           }
           winget settings --enable LocalManifestFiles
           winget install --manifest $manifest --scope user --silent --disable-interactivity

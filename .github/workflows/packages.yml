@@ -90,10 +90,15 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           fi
-          tap="$(brew --repository)/Library/Taps/granule/homebrew-preview/Formula"
+          tap="$RUNNER_TEMP/tap/Formula"
           mkdir -p "$tap"
           sed -E "s|https://github.com/djschilling/granule-mp3/releases/download/v[^/]+/|file://$PWD/|g" \
             recipes/Formula/granule.rb > "$tap/granule.rb"
+          git -C "$RUNNER_TEMP/tap" init -q
+          git -C "$RUNNER_TEMP/tap" add Formula/granule.rb
+          git -C "$RUNNER_TEMP/tap" -c user.name=CI -c user.email=ci@example.invalid commit -qm "Test staged formula"
+          brew tap granule/preview "$RUNNER_TEMP/tap"
+          brew trust --formula granule/preview/granule
           brew install granule/preview/granule
           test -z "$(brew deps --include-build granule/preview/granule)"
           brew test granule/preview/granule

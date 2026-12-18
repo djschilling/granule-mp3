@@ -2,6 +2,8 @@
 
 See the [current comparison with FLAME 1a4f065](flame-1a4f065/README.md) for updated timings, audio quality and reproduction steps. The measurements below use the previous FLAME revision 28370fe. The archived MP3 hashes apply only to that version of the encoder.
 
+The [cross-platform measurements](platforms/README.md) compare both Rust modes with the pinned C reference using six generated inputs. You can repeat them without downloading audio.
+
 ## Previous development measurements
 
 On an Apple M5 Pro, the four-thread Rust encoder achieved **1.93× the throughput of serial Rust** and **2.02× the throughput of single-threaded FLAME** in memory. Each figure is the median of 13 per-case speed ratios. These are measurements of the [encoder](../src/encoder.rs) on one machine during development. The command-line timings use the [raw PCM example](../examples/native.rs) from that run. They exclude the new WAV reader.

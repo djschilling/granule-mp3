@@ -19,7 +19,7 @@ Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/
 | CLI with Cargo | `cargo install granule-mp3 --locked` |
 | Library in a Rust project | `cargo add granule-mp3` |
 
-Homebrew builds Granule from source and installs Rust as a build dependency. The [crates.io package](https://crates.io/crates/granule-mp3) requires Rust 1.91 or later.
+Homebrew installs a prebuilt 0.1.0 binary on Apple Silicon, Intel Macs and Linux x86-64. On Linux ARM64 it still builds 0.1.0 from source. The [crates.io package](https://crates.io/crates/granule-mp3) requires Rust 1.91 or later.
 
 Prebuilt [Granule 0.1.0 binaries](https://github.com/djschilling/granule-mp3/releases/tag/v0.1.0) are available for Linux x86-64, macOS (Apple Silicon or Intel) and Windows x64. The [usage guide](docs/usage.md#install-the-cli) explains how to verify and run them.
 
@@ -80,7 +80,7 @@ The table sums the median encoding times for 13 in-memory cases on an Apple M5 P
 | Granule (Rust, one thread) | 935.0 ms | 1.01× |
 | Granule (Rust, four threads) | 469.2 ms | 2.02× |
 
-Results depend on the input, hardware and build flags. The [benchmark report](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/flame-1a4f065/README.md) includes the individual timings and audio quality measurements.
+Results depend on the input, hardware and build flags. The [benchmark report](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/flame-1a4f065/README.md) includes individual timings and audio quality measurements. See also the [synthetic benchmarks on Intel, AMD and ARM](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/platforms/README.md).
 
 To run the native tests and open the API documentation, clone the repository and run
 

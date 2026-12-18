@@ -218,3 +218,62 @@ fn public_error_types_preserve_the_cause_and_budget() {
     );
     assert!(EncodeError::IncompletePair.source().is_none());
 }
+
+#[test]
+fn random_chunks_and_downsampling_preserve_the_stream_across_lookahead() {
+    let mut seed = 0x5eeda11u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        seed >> 16
+    };
+    for (rate, channels, kbps, frames, delta) in [
+        (44100, Mono, 32, 1, -1),
+        (48000, Stereo, 320, DEFAULT_LOOKAHEAD, 0),
+        (88200, Stereo, 64, DEFAULT_LOOKAHEAD, 1),
+        (96000, Mono, 160, DEFAULT_LOOKAHEAD + 4, -1),
+        (50000, Stereo, 80, 2 * DEFAULT_LOOKAHEAD, 1),
+        (192000, Stereo, 96, 3 * DEFAULT_LOOKAHEAD, -1),
+    ] {
+        let cfg = Config::for_input(rate, channels, kbps).unwrap();
+        let hz = cfg.sample_rate() as u64;
+        let len = (frames as u64 * N as u64 * rate as u64 / hz)
+            .checked_add_signed(delta)
+            .unwrap();
+        let samples = (len * hz).div_ceil(rate as u64);
+        let width = channels.count();
+        let pcm: Vec<_> = (0..len as usize * width)
+            .map(|i| match i / width % (N * 7) {
+                0 => i16::MIN,
+                1 => i16::MAX,
+                2..N => 0,
+                _ => next() as i16,
+            })
+            .collect();
+        let mut serial = Encoder::new(cfg);
+        let mut expected = Vec::new();
+        serial.push(&pcm, &mut expected).unwrap();
+        serial.finish(&mut expected).unwrap();
+        let info = inspect(cfg, &expected).unwrap();
+        assert_eq!(info.frames, (samples as usize).div_ceil(N) + 1, "{cfg:?}");
+
+        let mut parallel = Encoder::parallel(cfg).unwrap();
+        let mut pending = pcm.as_slice();
+        let mut output = Vec::new();
+        let mut offset = 0;
+        while !pending.is_empty() {
+            let n = width * (1 + next() as usize % (3 * N));
+            let (block, rest) = pending.split_at(n.min(pending.len()));
+            pending = rest;
+            parallel.push(&[], &mut output).unwrap();
+            parallel.push(block, &mut output).unwrap();
+            assert!(
+                expected[offset..].starts_with(&output),
+                "{cfg:?} at {offset}"
+            );
+            offset += output.len();
+            output.clear();
+        }
+        parallel.finish(&mut output).unwrap();
+        assert!(output == expected[offset..], "{cfg:?} at flush");
+    }
+}
