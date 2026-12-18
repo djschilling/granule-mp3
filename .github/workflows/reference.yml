@@ -26,14 +26,20 @@ permissions:
 jobs:
   reference:
     name: Compare with FLAME
-    # Match the architecture used for the floating-point reference measurements.
-    runs-on: macos-15
+    # FLAME uses fast-math. Match the Apple Silicon and Clang generation
+    # used to establish the MDCT error bounds in the reference tests.
+    runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal
+      - name: Record reference toolchain
+        run: |
+          xcodebuild -version
+          cc --version
+          rustc +stable -vV
       - run: ./scripts/setup-reference.sh
       - run: cmp COPYING ".reference/$(cat reference/REVISION)/COPYING"
-      - run: cargo +stable test -p flame-reference --release --locked --offline --all-targets
+      - run: cargo +stable test -p flame-reference --release --locked --offline --all-targets --no-fail-fast

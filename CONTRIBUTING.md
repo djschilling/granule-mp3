@@ -24,7 +24,9 @@ The [CLI tests](tests/cli.rs) cover WAV chunk parsing, raw input, file safety an
 
 ## Optional C reference
 
-The [setup script](scripts/setup-reference.sh) needs Git, a POSIX shell, Make, a C compiler and network access on the first run. It fetches the [pinned FLAME revision](reference/REVISION) and builds a static library, the original CLI and an instrumented CLI in `.reference/`. The FLAME comparison workflow runs on Apple Silicon for pull requests and pushes to `main` that touch the encoder, tests, reference tools, Cargo files or the workflow itself. You can also start it manually. Floating-point decisions can differ on other platforms.
+The [setup script](scripts/setup-reference.sh) needs Git, a POSIX shell, Make, a C compiler and network access on the first run. It fetches the [pinned FLAME revision](reference/REVISION) and builds a static library, the original CLI and an instrumented CLI in `.reference/`.
+
+The FLAME comparison workflow runs for pull requests and pushes to `main` that touch the encoder, tests, reference tools, Cargo files or the workflow itself. You can also start it manually. CI uses Xcode 27 on Apple Silicon to match the reference measurements. FLAME uses `-ffast-math`, so changing the C compiler can affect floating-point results. Use a fresh checkout when switching toolchains to avoid reusing cached C binaries.
 
 ```sh
 ./scripts/setup-reference.sh
