@@ -38,7 +38,7 @@ gh api --method PUT repos/djschilling/granule-mp3/private-vulnerability-reportin
 gh api repos/djschilling/granule-mp3/private-vulnerability-reporting
 ```
 
-Dependabot checks pinned GitHub Actions weekly. Review proposed SHA changes against the corresponding upstream releases.
+When updating pinned GitHub Actions, verify each commit SHA against the corresponding upstream release.
 
 ## Source and Cargo package
 
