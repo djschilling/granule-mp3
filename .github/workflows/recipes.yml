@@ -33,11 +33,28 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Ensure WinGet supports the manifest schema
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if (!(Get-Command winget -ErrorAction SilentlyContinue) -or
               [version]((winget --version).TrimStart('v')) -lt [version]'1.28.0') {
-            Install-Module Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force
-            Repair-WinGetPackageManager -Latest -Force
+            # Older Server images need a newer App Installer. Stage Microsoft's signed
+            # packages locally so AppX deployment does not need network access.
+            $bundle = 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle'
+            $deps = 'DesktopAppInstaller_Dependencies.zip'
+            $hashes = @{
+              $bundle = 'b2e5161a4e767b18965712a709ddb1b9c01e277a315deb0e125637fa2e627a3c'
+              $deps = '30201a7a84d2204ec2f22729794f86f726cde5c6f33437d1e54a2bc113b500a0'
+            }
+            foreach ($file in $hashes.Keys) {
+              gh release download v1.30.320 --repo microsoft/winget-cli --pattern $file --dir $env:RUNNER_TEMP
+              if ($LASTEXITCODE -ne 0 -or (Get-FileHash "$env:RUNNER_TEMP/$file").Hash -ne $hashes[$file]) {
+                throw "Failed to verify $file"
+              }
+            }
+            Expand-Archive "$env:RUNNER_TEMP/$deps" "$env:RUNNER_TEMP/deps"
+            $dependencies = (Get-ChildItem "$env:RUNNER_TEMP/deps/x64/*.appx").FullName
+            Add-AppxPackage -Path "$env:RUNNER_TEMP/$bundle" -DependencyPath $dependencies
           }
           $client = winget --version
           Write-Host "WinGet $client"
