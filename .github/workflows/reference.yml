@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: LGPL-2.0-or-later
+name: FLAME comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'reference/**'
+      - 'tests/**'
+      - 'Cargo.*'
+      - 'scripts/setup-reference.sh'
+      - '.github/workflows/reference.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'reference/**'
+      - 'tests/**'
+      - 'Cargo.*'
+      - 'scripts/setup-reference.sh'
+      - '.github/workflows/reference.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  reference:
+    name: Compare with FLAME
+    # Match the architecture used for the floating-point reference measurements.
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - run: ./scripts/setup-reference.sh
+      - run: cmp COPYING ".reference/$(cat reference/REVISION)/COPYING"
+      - run: cargo +stable test -p flame-reference --release --locked --offline --all-targets

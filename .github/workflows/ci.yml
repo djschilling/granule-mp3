@@ -29,3 +29,29 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings -D missing-docs
       - run: cargo +stable test --release --doc --all-features --locked --offline
+
+  minimum:
+    name: Minimum Rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.91.0 --profile minimal
+      - run: cargo +1.91.0 test --locked --offline --release --all-features
+
+  decoders:
+    name: Audio decoders
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo +stable build --release --example native --locked --offline
+      - name: Install FFmpeg and mpg123
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg mpg123
+      - run: python3 scripts/check-audio.py --native
+      - run: python3 scripts/check-audio.py --native --serial
