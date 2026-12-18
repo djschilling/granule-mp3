@@ -20,14 +20,14 @@ Thank you to the FLAME and LAME contributors for sharing their work. Granule add
 
 ## Encode a recording
 
-Install the `granule` CLI from source with stable Rust. Cloning a private checkout requires GitHub access.
+Use Rust 1.91 or later to install the `granule` CLI directly from GitHub.
 
 ```sh
-git clone https://github.com/djschilling/granule-mp3.git
-cd granule-mp3
-cargo install --path . --locked --offline
+cargo install --git https://github.com/djschilling/granule-mp3.git --locked granule-mp3
 granule -b 96 episode.wav episode.mp3
 ```
+
+From a local checkout, install with `cargo install --path . --locked --offline`.
 
 The CLI reads the sample rate and channel count from a 16-bit PCM WAV file. It defaults to 96 kbit/s and refuses to overwrite an existing output file. Use `-` for stdin or stdout. For example, to encode raw mono audio from a pipe, run
 
@@ -39,12 +39,14 @@ Run `granule --help` for options and `granule --license` for license terms. See 
 
 ## Use the library
 
-Add the `granule-mp3` crate as a local dependency in your application's `Cargo.toml`. Adjust the relative path to match your directory layout.
+Add `granule-mp3` to your application's `Cargo.toml`. In Rust, import it as `granule_mp3`.
 
 ```toml
 [dependencies]
-granule-mp3 = { path = "../granule-mp3" }
+granule-mp3 = { git = "https://github.com/djschilling/granule-mp3.git" }
 ```
+
+To pin a specific commit, add `rev = "<commit SHA>"` next to `git`. For a local checkout, use `granule-mp3 = { path = "../granule-mp3" }` instead.
 
 ```rust
 use granule_mp3::{Channels, Config, Encoder};
@@ -75,9 +77,21 @@ Use an external converter for other sample rates or bit depths. The encoder curr
 
 ## Performance and development
 
-On an Apple M5 Pro, parallel encoding achieved a median **1.93×** the throughput of serial Rust and **2.02×** that of single-threaded FLAME in 13 in-memory tests. Results depend on the input, hardware and build flags. [See timings, CPU use and audio quality](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/README.md).
+The table sums the median encoding times for 13 in-memory cases on an Apple M5 Pro. Throughput is relative to FLAME for the same workload.
+
+| Encoder | Total time | Relative throughput |
+|---|---:|---:|
+| FLAME (C, one thread) | 925.4 ms | 1.00× |
+| Granule (Rust, one thread) | 903.8 ms | 1.02× |
+| Granule (Rust, four threads) | 454.8 ms | 2.03× |
+
+Results depend on the input, hardware and build flags. The [benchmark report](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/README.md) also compares per-case speed ratios, CPU use and audio quality.
+
+To run the native tests and open the API documentation, clone the repository and run
 
 ```sh
+git clone https://github.com/djschilling/granule-mp3.git
+cd granule-mp3
 cargo test --locked --offline
 cargo doc --no-deps --open
 ```

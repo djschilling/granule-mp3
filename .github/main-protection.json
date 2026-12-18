@@ -1,0 +1,17 @@
+{
+  "required_status_checks": {
+    "strict": true,
+    "checks": [
+      { "context": "test (ubuntu-latest)", "app_id": 15368 },
+      { "context": "test (macos-latest)", "app_id": 15368 },
+      { "context": "test (windows-latest)", "app_id": 15368 },
+      { "context": "Minimum Rust", "app_id": 15368 },
+      { "context": "Audio decoders", "app_id": 15368 }
+    ]
+  },
+  "enforce_admins": true,
+  "required_pull_request_reviews": null,
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}

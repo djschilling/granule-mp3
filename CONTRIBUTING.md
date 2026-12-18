@@ -6,7 +6,7 @@ Report security issues through [the private contact](SECURITY.md). For ordinary 
 
 ## Native checks
 
-Run these commands from the repository root with stable Rust, rustfmt and Clippy. The default workspace member is the dependency-free Rust package.
+Run these commands from the repository root with stable Rust, rustfmt and Clippy. The default workspace member is the dependency-free Rust package. Granule supports Rust 1.91 and later.
 
 ```sh
 cargo fmt --all -- --check
@@ -16,13 +16,15 @@ RUSTDOCFLAGS="-D warnings -D missing-docs" cargo doc --no-deps --locked --offlin
 cargo test --release --doc --all-features --locked --offline
 ```
 
+The Native Rust workflow runs the stable checks on Linux, macOS and Windows. It also tests the minimum supported compiler on Linux with `cargo +1.91.0 test --locked --offline --release --all-features`. Install that toolchain with `rustup toolchain install 1.91.0 --profile minimal`.
+
 The [stage tests](tests/codec) run as unit tests with access to private modules. The separate reference package enables `unstable-internals` to compare each stage against C. Applications should use the default features. Run `cargo test --release --lib codec_tests::quantization` for one group of native tests.
 
 The [CLI tests](tests/cli.rs) cover WAV chunk parsing, raw input, file safety and byte equality with the library. The [streaming tests](tests/encoder.rs) cover input boundaries, feedback, parallel streams and shutdown. Performance changes should preserve the encoded bytes unless an intentional quality change is documented.
 
 ## Optional C reference
 
-The [setup script](scripts/setup-reference.sh) needs Git, a POSIX shell, Make, a C compiler and network access on the first run. It fetches the [pinned FLAME revision](reference/REVISION) and builds a static library, the original CLI and an instrumented CLI in `.reference/`. Development has focused on macOS with Apple Silicon. Floating-point decisions can differ on other platforms.
+The [setup script](scripts/setup-reference.sh) needs Git, a POSIX shell, Make, a C compiler and network access on the first run. It fetches the [pinned FLAME revision](reference/REVISION) and builds a static library, the original CLI and an instrumented CLI in `.reference/`. The FLAME comparison workflow runs on Apple Silicon for pull requests and pushes to `main` that touch the encoder, tests, reference tools, Cargo files or the workflow itself. You can also start it manually. Floating-point decisions can differ on other platforms.
 
 ```sh
 ./scripts/setup-reference.sh
@@ -54,4 +56,4 @@ python3 scripts/check-audio.py --native
 python3 scripts/check-audio.py --native --serial
 ```
 
-Both decoders must accept all 48 profiles. Pass `--baseline PATH` to compare each MP3 with a previous build of the streaming example. See the [benchmark protocol](benchmarks/README.md) for speed, memory and quality measurements and the [release checklist](docs/releasing.md) for distribution.
+The Audio decoders job runs both modes on Linux for pushes and pull requests. Both decoders must accept all 48 profiles. Pass `--baseline PATH` to compare each MP3 with a previous build of the streaming example. See the [benchmark protocol](benchmarks/README.md) for speed, memory and quality measurements and the [release checklist](docs/releasing.md) for distribution.

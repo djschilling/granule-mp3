@@ -17,8 +17,28 @@ Download the combined `granule-distribution` artifact within seven days. It cont
 - [ ] Review the [source correspondence and open upstream questions](upstream.md). Check the [licensing guide](../LICENSING.md), SPDX identifiers and dated change notices. Compare the full transform notices in the Rust source and NOTICE.md with the pinned fft.c and fft_pvt.h. Compare `COPYING` byte for byte with the version in the pinned FLAME checkout.
 - [ ] Review all branches, tags, Actions logs and artifacts for private material. Check the provenance of any new audio. Scan the complete Git history for secrets and let private test artifacts expire before switching visibility if they should remain private.
 - [ ] Confirm the [security contact](../SECURITY.md), issue templates, changelog, HTTPS clone example, project name and repository URL.
-- [ ] Run the [native and reference checks](https://github.com/djschilling/granule-mp3/blob/main/CONTRIBUTING.md) on the final revision and review the platform matrix. Record the compiler and target used for each release.
+- [ ] Run the [native, decoder and reference checks](https://github.com/djschilling/granule-mp3/blob/main/CONTRIBUTING.md) on the final revision and review the platform matrix. Start FLAME comparison manually if the path filter skipped it. Repeat the [audio quality benchmarks](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/README.md) before a release. Record the compiler and target used for each release.
 - [ ] Obtain explicit approval before changing visibility. Opening the repository and distributing packages are separate decisions.
+
+## Repository settings
+
+The [branch protection configuration](https://github.com/djschilling/granule-mp3/blob/main/.github/main-protection.json) requires the three stable platform checks, Minimum Rust and Audio decoders on an up-to-date branch. It blocks force pushes and deletion, including for administrators. The separate FLAME comparison runs only for relevant paths or on request, so making it mandatory could block documentation changes.
+
+Once the repository plan supports branch protection, confirm the check names in GitHub Actions. Review any existing rules before applying the configuration because the PUT request replaces classic protection settings. From the repository root, an administrator can run
+
+```sh
+gh api --method PUT repos/djschilling/granule-mp3/branches/main/protection --input .github/main-protection.json
+gh api repos/djschilling/granule-mp3/branches/main/protection
+```
+
+After an approved switch to public visibility, enable [private vulnerability reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately) and verify that the Security tab offers a private report form. Keep the email option in [SECURITY.md](../SECURITY.md).
+
+```sh
+gh api --method PUT repos/djschilling/granule-mp3/private-vulnerability-reporting
+gh api repos/djschilling/granule-mp3/private-vulnerability-reporting
+```
+
+Dependabot checks pinned GitHub Actions weekly. Review proposed SHA changes against the corresponding upstream releases.
 
 ## Source and Cargo package
 
