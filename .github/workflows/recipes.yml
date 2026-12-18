@@ -67,14 +67,15 @@ jobs:
           $manifest = "target/dist/recipes/manifests/d/djschilling/Granule/$env:VERSION"
           winget validate --manifest $manifest
           winget settings --enable LocalManifestFiles
-          winget install --manifest $manifest --scope user --silent --accept-source-agreements --disable-interactivity
+          winget install --manifest $manifest --scope user --silent --disable-interactivity
           $env:PATH = "$env:LOCALAPPDATA\Microsoft\WinGet\Links;$env:PATH"
           if ((granule --version) -ne "granule $env:VERSION") { throw "Unexpected Granule version" }
           [IO.File]::WriteAllBytes("$PWD/silence.pcm", [byte[]]::new(2304))
           granule --raw --rate 48000 --channels 1 silence.pcm out.mp3
           $mp3 = [IO.File]::ReadAllBytes("$PWD/out.mp3")
           if ($mp3[0] -ne 0xff -or $mp3[1] -ne 0xfb) { throw "Invalid MP3 frame" }
-          winget uninstall --id djschilling.Granule --exact --silent --disable-interactivity
+          # A local install has no catalog ID yet. Avoid querying the Microsoft Store.
+          winget uninstall --name Granule --exact --source winget --silent --disable-interactivity
           if (Get-Command granule -ErrorAction SilentlyContinue) { throw "Granule still installed" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
