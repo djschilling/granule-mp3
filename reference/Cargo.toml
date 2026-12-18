@@ -3,6 +3,7 @@
 name = "flame-reference"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.91"
 publish = false
 license = "LGPL-2.0-or-later"
 description = "Development-only reference encoder backed by the pinned FLAME C library"

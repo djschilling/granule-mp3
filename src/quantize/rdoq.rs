@@ -169,7 +169,8 @@ fn quad_edits(allowed: usize, fill: bool) -> impl Iterator<Item = usize> {
     // Earlier masks win ties. Enumerate only subsets of allowed, in
     // descending order for drops and ascending order for fills.
     let mut mask = if fill {
-        allowed.isolate_lowest_one()
+        // Isolate the lowest set bit on Rust 1.91, including the empty mask.
+        allowed & allowed.wrapping_neg()
     } else {
         allowed
     };
