@@ -2,14 +2,33 @@
 class Granule < Formula
   desc "Encode WAV and raw PCM audio to MP3 with a Rust port of FLAME"
   homepage "@REPO@"
-  url "@REPO@/releases/download/v@VERSION@/granule-@VERSION@-source.tar.gz"
-  sha256 "@SOURCE_SHA256@"
   license "LGPL-2.0-or-later"
 
-  depends_on "rust" => :build
+  on_macos do
+    on_arm do
+      url "@REPO@/releases/download/v@VERSION@/granule-@VERSION@-aarch64-apple-darwin.tar.gz"
+      sha256 "@MACOS_ARM64_SHA256@"
+    end
+    on_intel do
+      url "@REPO@/releases/download/v@VERSION@/granule-@VERSION@-x86_64-apple-darwin.tar.gz"
+      sha256 "@MACOS_X64_SHA256@"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "@REPO@/releases/download/v@VERSION@/granule-@VERSION@-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "@LINUX_ARM64_SHA256@"
+    end
+    on_intel do
+      url "@REPO@/releases/download/v@VERSION@/granule-@VERSION@-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "@LINUX_X64_SHA256@"
+    end
+  end
 
   def install
-    system "cargo", "install", *std_cargo_args, "--offline"
+    bin.install "granule"
+    doc.install "BUILD.txt", "COPYING", "LICENSING.md", "NOTICE.md"
   end
 
   test do

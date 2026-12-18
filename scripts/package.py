@@ -13,6 +13,20 @@ import shutil
 import subprocess
 import tempfile
 
+HOSTS = {
+    "x86_64-unknown-linux-gnu": "LINUX_X64",
+    "aarch64-unknown-linux-gnu": "LINUX_ARM64",
+    "x86_64-apple-darwin": "MACOS_X64",
+    "aarch64-apple-darwin": "MACOS_ARM64",
+    "x86_64-pc-windows-msvc": "WINDOWS_X64",
+    "aarch64-pc-windows-msvc": "WINDOWS_ARM64",
+}
+
+
+def filename(version, host):
+    extension = "zip" if host.endswith("windows-msvc") else "tar.gz"
+    return f"granule-{version}-{host}.{extension}"
+
 
 def output(*args):
     return subprocess.check_output(args, text=True).strip()
@@ -20,9 +34,11 @@ def output(*args):
 
 def bundle(target, dist, package):
     version = package["version"]
-    prefix = f"granule-{version}"
     compiler = output("rustc", "-vV")
     host = next(line.split()[1] for line in compiler.splitlines() if line.startswith("host:"))
+    if host not in HOSTS or host != os.environ.get("EXPECTED_HOST", host):
+        raise ValueError(f"Unexpected Rust host: {host}")
+    prefix = f"granule-{version}"
     windows = host.endswith("-windows-msvc")
     binary = target / "release" / ("granule.exe" if windows else "granule")
     with tempfile.TemporaryDirectory() as tmp:
@@ -51,16 +67,33 @@ def bundle(target, dist, package):
         shutil.make_archive(str(dist / f"{prefix}-{host}"), "zip" if windows else "gztar", tmp)
 
 
-def check_build(path, package, commit):
+def check_build(path, package, host, commit=None):
     """Reject bundles from another build, even if the file names match."""
     if path.suffix == ".zip":
         with zipfile.ZipFile(path) as archive:
+            if archive.namelist().count("granule.exe") != 1:
+                raise ValueError("WinGet requires granule.exe at the root of the ZIP")
             text = archive.read("BUILD.txt")
+            binary = archive.read("granule.exe")
+            pe = int.from_bytes(binary[60:64], "little")
+            machine = b"\x64\x86" if host.startswith("x86_64") else b"\x64\xaa"
+            valid = binary.startswith(b"MZ") and binary[pe:pe + 6] == b"PE\0\0" + machine
     else:
         with tarfile.open(path) as archive:
             text = archive.extractfile("./BUILD.txt").read()
-    expected = [f"Granule {package['version']}", f"{package['repository']}/tree/{commit}"]
-    if text.decode().splitlines()[:2] != expected:
+            cli = archive.getmember("./granule")
+            header = archive.extractfile(cli).read(20)
+            arm = host.startswith("aarch64")
+            if host.endswith("linux-gnu"):
+                valid = header.startswith(b"\x7fELF\x02\x01") and header[18:20] == (
+                    b"\xb7\x00" if arm else b"\x3e\x00")
+            else:
+                valid = header.startswith(b"\xcf\xfa\xed\xfe" + (b"\x0c" if arm else b"\x07") + b"\0\0\x01")
+            valid = valid and cli.isfile() and cli.mode & 0o111
+    lines = text.decode().splitlines()
+    if not valid or lines[0] != f"Granule {package['version']}" or f"host: {host}" not in lines:
+        raise ValueError(f"{path.name} does not match the expected version or CPU")
+    if commit and lines[1] != f"{package['repository']}/tree/{commit}":
         raise ValueError(f"{path.name} does not match the release revision")
 
 
@@ -83,19 +116,12 @@ def checksums(path, files):
 def assemble(target, dist, package):
     version = package["version"]
     prefix = f"granule-{version}"
-    required = {
-        f"{prefix}-{host}.tar.gz" for host in (
-            "x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-apple-darwin"
-        )
-    }
-    required.add(f"{prefix}-x86_64-pc-windows-msvc.zip")
+    required = {filename(version, host) for host in HOSTS}
     if {p.name for p in dist.iterdir()} != required:
         raise ValueError(f"Expected a fresh directory with exactly these archives: {required}")
     commit = output("git", "rev-parse", "HEAD")
     if os.getenv("GITHUB_REF_TYPE") == "tag" and os.getenv("GITHUB_REF_NAME") != f"v{version}":
         raise ValueError("Git tag must match the Cargo package version")
-    for name in required:
-        check_build(dist / name, package, commit)
     source = dist / f"{prefix}-source.tar.gz"
     subprocess.run(
         ["git", "archive", "--format=tar.gz", f"--prefix={prefix}/", "-o", source, "HEAD"],
@@ -104,33 +130,30 @@ def assemble(target, dist, package):
     shutil.copy2(target / "package" / f"granule-mp3-{version}.crate", dist)
     # The release manifest covers exactly the downloads attached to GitHub.
     checksums(dist / "SHA256SUMS", [source, *(dist / name for name in required)])
-    render_recipes(dist, package)
+    render_recipes(dist, package, commit)
     # The Actions artifact also contains the crate, notes and draft recipes.
     (dist / "RELEASE_NOTES.md").write_text(release_notes(version), encoding="utf-8")
     checksums(dist / "ARTIFACT_SHA256SUMS", (p for p in dist.rglob("*") if p.is_file()))
 
 
-def render_recipes(dist, package):
+def render_recipes(dist, package, commit=None):
     version = package["version"]
-    prefix = f"granule-{version}"
-    source = dist / f"{prefix}-source.tar.gz"
-    windows = dist / f"{prefix}-x86_64-pc-windows-msvc.zip"
+    source = dist / f"granule-{version}-source.tar.gz"
     sums = (dist / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
-    for archive in (source, windows):
-        if sums.count(f"{digest(archive)}  {archive.name}") != 1:
-            raise ValueError(f"Missing or incorrect SHA256SUMS entry for {archive.name}")
-    with zipfile.ZipFile(windows) as bundle:
-        if bundle.namelist().count("granule.exe") != 1:
-            raise ValueError("WinGet requires granule.exe at the root of the ZIP")
+    values = {"@VERSION@": version, "@REPO@": package["repository"]}
+    expected = {f"{digest(source)}  {source.name}"}
+    for host, key in HOSTS.items():
+        archive = dist / filename(version, host)
+        checksum = digest(archive)
+        expected.add(f"{checksum}  {archive.name}")
+        values[f"@{key}_SHA256@"] = checksum.upper() if key.startswith("WINDOWS") else checksum
+    if len(sums) != len(expected) or set(sums) != expected:
+        raise ValueError("SHA256SUMS does not match the source and six CLI archives")
+    for host in HOSTS:
+        check_build(dist / filename(version, host), package, host, commit)
 
     recipes = dist / "recipes"
     manifests = recipes / "manifests/d/djschilling/Granule" / version
-    values = {
-        "@VERSION@": version,
-        "@REPO@": package["repository"],
-        "@SOURCE_SHA256@": digest(source),
-        "@WINDOWS_SHA256@": digest(windows).upper(),
-    }
     for template in sorted(Path("packaging").glob("*.in")):
         recipe = template.read_text(encoding="utf-8")
         for key, value in values.items():

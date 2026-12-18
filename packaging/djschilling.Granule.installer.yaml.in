@@ -12,6 +12,9 @@ Commands:
 Installers:
   - Architecture: x64
     InstallerUrl: @REPO@/releases/download/v@VERSION@/granule-@VERSION@-x86_64-pc-windows-msvc.zip
-    InstallerSha256: "@WINDOWS_SHA256@"
+    InstallerSha256: "@WINDOWS_X64_SHA256@"
+  - Architecture: arm64
+    InstallerUrl: @REPO@/releases/download/v@VERSION@/granule-@VERSION@-aarch64-pc-windows-msvc.zip
+    InstallerSha256: "@WINDOWS_ARM64_SHA256@"
 ManifestType: installer
 ManifestVersion: 1.28.0

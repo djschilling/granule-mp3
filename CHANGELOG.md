@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+Unreleased.
+
+- Add native ARM64 CLI archives for Linux and Windows alongside the x86-64 builds.
+- Install the matching macOS or Linux release binary with `brew install djschilling/tap/granule`. Homebrew verifies the archive without building Rust locally.
+- Add reproducible cross-platform benchmarks and randomized streaming and input validation tests. The MP3 encoder and its audio settings are unchanged from 0.1.0.
+
 ## 0.1.0
 
 Released on 2026-12-18 · [CLI and source downloads](https://github.com/djschilling/granule-mp3/releases/tag/v0.1.0) · [crates.io](https://crates.io/crates/granule-mp3/0.1.0) · [API documentation](https://docs.rs/granule-mp3/0.1.0/granule_mp3/)
