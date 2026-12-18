@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
 name: Package Granule
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
@@ -43,10 +46,33 @@ jobs:
           merge-multiple: true
       - run: python3 scripts/package.py assemble
       - run: python3 scripts/check-links.py target/dist/*.tar.gz target/dist/*.zip target/dist/*.crate
-      - run: cd target/dist && sha256sum -c SHA256SUMS
+      - run: cd target/dist && sha256sum -c ARTIFACT_SHA256SUMS && sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: granule-distribution
           path: target/dist/
           if-no-files-found: error
           retention-days: 7
+
+  draft:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: assemble
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: granule-distribution
+          path: dist
+      - name: Create an unpublished release for the existing version tag
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum -c ARTIFACT_SHA256SUMS
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --target "$GITHUB_SHA" --title "Granule $GITHUB_REF_NAME" \
+            --notes-file RELEASE_NOTES.md granule-*.tar.gz granule-*.zip SHA256SUMS

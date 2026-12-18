@@ -4,6 +4,9 @@
 import argparse
 from hashlib import sha256
 import json
+import os
+import tarfile
+import zipfile
 from pathlib import Path
 import shutil
 import subprocess
@@ -47,6 +50,35 @@ def bundle(target, dist, package):
         shutil.make_archive(str(dist / f"{prefix}-{host}"), "zip" if windows else "gztar", tmp)
 
 
+def check_build(path, package, commit):
+    """Reject bundles from another build, even if the file names match."""
+    if path.suffix == ".zip":
+        with zipfile.ZipFile(path) as archive:
+            text = archive.read("BUILD.txt")
+    else:
+        with tarfile.open(path) as archive:
+            text = archive.extractfile("./BUILD.txt").read()
+    expected = [f"Granule {package['version']}", f"{package['repository']}/tree/{commit}"]
+    if text.decode().splitlines()[:2] != expected:
+        raise ValueError(f"{path.name} does not match the release revision")
+
+
+def release_notes(version):
+    lines = Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+    start = lines.index(f"## {version}") + 1
+    end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ")), len(lines))
+    notes = "\n".join(lines[start:end]).strip()
+    if not notes:
+        raise ValueError("Missing release notes")
+    return notes + "\n"
+
+
+def checksums(path, files):
+    path.write_text("".join(
+        f"{digest(p)}  {p.relative_to(path.parent).as_posix()}\n" for p in sorted(files)
+    ), encoding="utf-8")
+
+
 def assemble(target, dist, package):
     version = package["version"]
     prefix = f"granule-{version}"
@@ -58,6 +90,11 @@ def assemble(target, dist, package):
     required.add(f"{prefix}-x86_64-pc-windows-msvc.zip")
     if {p.name for p in dist.iterdir()} != required:
         raise ValueError(f"Expected a fresh directory with exactly these archives: {required}")
+    commit = output("git", "rev-parse", "HEAD")
+    if os.getenv("GITHUB_REF_TYPE") == "tag" and os.getenv("GITHUB_REF_NAME") != f"v{version}":
+        raise ValueError("Git tag must match the Cargo package version")
+    for name in required:
+        check_build(dist / name, package, commit)
     source = dist / f"{prefix}-source.tar.gz"
     windows = dist / f"{prefix}-x86_64-pc-windows-msvc.zip"
     subprocess.run(
@@ -78,9 +115,11 @@ def assemble(target, dist, package):
         for key, value in values.items():
             recipe = recipe.replace(key, value)
         (recipes / template.stem).write_text(recipe, encoding="utf-8")
-    sums = dist / "SHA256SUMS"
-    files = sorted(p for p in dist.rglob("*") if p.is_file() and p != sums)
-    sums.write_text("".join(f"{digest(p)}  {p.relative_to(dist).as_posix()}\n" for p in files))
+    # The release manifest covers exactly the downloads attached to GitHub.
+    # The Actions artifact also contains the crate, notes and draft recipes.
+    checksums(dist / "SHA256SUMS", [source, *(dist / name for name in required)])
+    (dist / "RELEASE_NOTES.md").write_text(release_notes(version), encoding="utf-8")
+    checksums(dist / "ARTIFACT_SHA256SUMS", (p for p in dist.rglob("*") if p.is_file()))
 
 
 def digest(path):

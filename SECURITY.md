@@ -1,10 +1,10 @@
 # Security policy
 
-Granule is experimental. Security fixes target the current `main` branch. There are no supported release branches yet.
+Granule is experimental. Security fixes land on `main` and are released for the latest published minor version. Older minor versions have no separate maintenance branches. Before the first release, use the latest commit on `main`.
 
 ## Reporting a vulnerability
 
-Email [David Schilling](mailto:davejs92@gmail.com) privately with **Granule security** in the subject. Please keep security reports out of public issues, discussions and pull requests until a fix is available.
+Use [GitHub private vulnerability reporting](https://github.com/djschilling/granule-mp3/security/advisories/new) or email [David Schilling](mailto:davejs92@gmail.com) privately with **Granule security** in the subject. Please keep security reports out of public issues, discussions and pull requests until a fix is available.
 
 Include the affected revision, operating system, CPU architecture, Rust version and the smallest steps needed to reproduce the problem. Describe the impact and whether the problem affects the CLI, the library or the optional reference tools. Use a short synthetic sample or a generator if audio is needed. Remove credentials, private recordings and identifying paths.
 

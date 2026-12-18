@@ -48,7 +48,8 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal
-      - run: cargo +stable build --release --example native --locked --offline
+      - run: cargo +stable build --release --examples --bin granule --locked --offline
+      - run: python3 scripts/check-examples.py
       - name: Install FFmpeg and mpg123
         run: |
           sudo apt-get update

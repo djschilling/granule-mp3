@@ -1,64 +1,39 @@
-# Release checklist
+# Releasing Granule
 
-The `granule-mp3` package provides the `granule_mp3` Rust library and the `granule` command. A Git checkout supports both local installation and Cargo path dependencies. Both manifests currently set `publish = false`. Keep the C reference package private.
+The root package `granule-mp3` provides the `granule_mp3` library and the `granule` command. Only the root package allows publication to crates.io. The C reference package stays private. GitHub Actions never uploads to crates.io or publishes a GitHub release.
 
-## Private test builds
+## Prepare a revision
 
-Run **Package Granule** in GitHub Actions on the branch under review. The workflow has read-only repository access. It runs the CLI tests and encodes a short PCM input on Linux x86-64, macOS Apple Silicon, macOS Intel and Windows x64. It checks relative documentation links inside the source archive, Cargo package and each CLI archive. It creates no tag, release or registry entry.
-
-Download the combined `granule-distribution` artifact within seven days. It contains four unsigned CLI archives, their matching Git source archive, a verified Cargo package, draft Homebrew and WinGet recipes, and SHA-256 checksums. The individual platform artifacts expire after one day.
-
-1. Extract the combined artifact. Run `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux. On Windows compare `Get-FileHash` output with the manifest.
-2. Extract the archive for your platform into a new directory. Check the revision and compiler in `BUILD.txt`. Run `./granule --version` and encode a [test file](usage.md) with the extracted executable.
-3. Extract the source archive separately. From its root, run `cargo test --release --locked --offline` and build the CLI using the command in `BUILD.txt`.
-
-## Before making the repository public
-
-- [ ] Review the [source correspondence and open upstream questions](upstream.md). Check the [licensing guide](../LICENSING.md), SPDX identifiers and dated change notices. Compare the full transform notices in the Rust source and NOTICE.md with the pinned fft.c and fft_pvt.h. Compare `COPYING` byte for byte with the version in the pinned FLAME checkout.
-- [ ] Review all branches, tags, Actions logs and artifacts for private material. Check the provenance of any new audio. Scan the complete Git history for secrets and let private test artifacts expire before switching visibility if they should remain private.
-- [ ] Confirm the [security contact](../SECURITY.md), issue templates, changelog, HTTPS clone example, project name and repository URL.
-- [ ] Run the [native, decoder and reference checks](https://github.com/djschilling/granule-mp3/blob/main/CONTRIBUTING.md) on the final revision and review the platform matrix. Start FLAME comparison manually if the path filter skipped it. Repeat the [audio quality benchmarks](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/README.md) before a release. Record the compiler and target used for each release.
-- [ ] Obtain explicit approval before changing visibility. Opening the repository and distributing packages are separate decisions.
-
-## Repository settings
-
-The [branch protection configuration](https://github.com/djschilling/granule-mp3/blob/main/.github/main-protection.json) requires the three stable platform checks, Minimum Rust and Audio decoders on an up-to-date branch. It blocks force pushes and deletion, including for administrators. The separate FLAME comparison runs only for relevant paths or on request, so making it mandatory could block documentation changes.
-
-Once the repository plan supports branch protection, confirm the check names in GitHub Actions. Review any existing rules before applying the configuration because the PUT request replaces classic protection settings. From the repository root, an administrator can run
+1. Set the version in the root Cargo manifest and update the lockfile. Add a `## X.Y.Z` section to [CHANGELOG.md](../CHANGELOG.md). Its text up to the next version heading becomes the release notes. Use absolute links in that section.
+2. Review [source correspondence and upstream questions](upstream.md), [licensing](../LICENSING.md), [attribution](../NOTICE.md), the [security policy](../SECURITY.md) and new audio fixtures. Keep the upstream license and FFT notices intact.
+3. Run the [native, decoder and C comparison tests](https://github.com/djschilling/granule-mp3/blob/main/CONTRIBUTING.md). Build the examples and CLI, then run `python3 scripts/check-examples.py`. For encoder changes, repeat the [benchmarks](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/README.md).
+4. Check the package in a clean checkout. The registry name must still be available for a first release.
 
 ```sh
-gh api --method PUT repos/djschilling/granule-mp3/branches/main/protection --input .github/main-protection.json
-gh api repos/djschilling/granule-mp3/branches/main/protection
+cargo package -p granule-mp3 --list --locked --offline
+cargo package -p granule-mp3 --locked --offline
+cargo publish -p granule-mp3 --registry crates-io --locked --dry-run
+python3 scripts/check-links.py target/package/granule-mp3-*.crate
 ```
 
-After an approved switch to public visibility, enable [private vulnerability reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately) and verify that the Security tab offers a private report form. Keep the email option in [SECURITY.md](../SECURITY.md).
+Check that the crate contains the library, CLI, examples, tests, license and notices. It excludes the C reference and benchmark audio. Install from the extracted crate in a temporary directory outside the workspace. Check `granule --version` and encode a [test file](usage.md).
 
-```sh
-gh api --method PUT repos/djschilling/granule-mp3/private-vulnerability-reporting
-gh api repos/djschilling/granule-mp3/private-vulnerability-reporting
-```
+## Build and review the draft
 
-When updating pinned GitHub Actions, verify each commit SHA against the corresponding upstream release.
+Direct pushes to `main` are allowed. The [branch settings](https://github.com/djschilling/granule-mp3/blob/main/.github/main-protection.json) block force pushes and deletion. Check native CI and the FLAME comparison on the chosen revision before tagging. Run the comparison manually when its path filter skips a relevant change.
 
-## Source and Cargo package
+- A manual run of [Package Granule](https://github.com/djschilling/granule-mp3/actions/workflows/packages.yml) builds test artifacts only.
+- Pushing a numeric version tag such as `v0.1.0` builds the same artifacts and creates an **unpublished GitHub draft**. The tag and source commit are public. Use the exact tested commit. Never move a published tag.
+- Each platform builds a portable CLI, runs its integration tests and checks a short PCM encode. The assembly job checks the version, commit, links and checksums. Only the job that creates the draft has write access.
+- The combined `granule-distribution` artifact lasts seven days. It includes a Cargo package, release notes, draft Homebrew and WinGet recipes and `ARTIFACT_SHA256SUMS`. These extras stay out of the release downloads.
 
-Verify the repository URL in the root manifest. Check that the selected package name is available before tagging. Keep documentation links usable from the published package. Run these checks from a clean checkout.
+From the extracted Actions artifact, run `shasum -a 256 -c ARTIFACT_SHA256SUMS` on macOS or `sha256sum -c ARTIFACT_SHA256SUMS` on Linux. For the six GitHub downloads, verify `SHA256SUMS` instead. On Windows use `Get-FileHash`.
 
-```sh
-cargo package --locked --offline --list
-cargo package --locked --offline
-cargo install --path . --locked --offline
-granule --version
-```
+Check that the draft points to the tag and contains four unsigned CLI archives (Linux x86-64, macOS Apple Silicon and Intel, Windows x64), the exact source archive and `SHA256SUMS`. Check the revision and compiler in each `BUILD.txt`. Extract source separately, run `cargo test --release --locked --offline` and rebuild the CLI with the command from `BUILD.txt`. Keep source, build files and notices available alongside the binaries.
 
-Verify that the archive includes the native code, examples, tests, license and notices, and excludes the reference build and downloaded audio. When ready for a registry release, enable publishing only for the root package. Check `cargo publish --dry-run` and review the archive again. Choose a version tag and record the commit and changes for each release.
+## After approval to publish
 
-## Binary distribution
-
-Build portable release binaries for tested targets. Reserve `-Ctarget-cpu=native` for local benchmarks. Include COPYING, NOTICE.md, LICENSING.md, version, platform, build instructions and SHA-256 checksums. Make complete matching source for both CLI and library, including the build files, available beside the binaries. Check that users can rebuild with a modified library. Review LGPL sections 4–6 before distributing linked executables, particularly when integrating the library into a closed-source application.
-
-## After approval for public distribution
-
-- Tag the exact tested commit as `v<version>` and attach the matching source, archives and checksums to the GitHub release. Only advertise `cargo install granule-mp3 --locked` once the crate is available.
-- The draft recipes under `recipes/` point to the future GitHub release assets. Check the URLs and hashes again after signing or repackaging. The Homebrew formula builds from source. Test it in a tap with `brew install --build-from-source` and `brew test`. The WinGet manifest installs the portable executable from the Windows ZIP. Run `winget validate --manifest recipes/djschilling.Granule.yaml` and test installation on Windows.
-- Publish or submit the recipes separately only after testing. The packaging workflow never pushes to a tap or package registry.
+1. Confirm the tested tag and clean tree. Publish only the root package with `cargo publish -p granule-mp3 --registry crates-io --locked` from that revision. The first publication requires an authenticated crates.io account with a verified email. A published version cannot be overwritten.
+2. Check the registry metadata, `cargo install granule-mp3 --locked`, a new project using `cargo add granule-mp3` and the API docs on docs.rs. Confirm the README links and badges.
+3. Review the GitHub draft and its checksums again before publishing it manually. Keep the current release line covered by the security policy.
+4. Test Homebrew and WinGet separately before submitting the recipes. Verify URLs and regenerate checksums if signing or repackaging changes any files. Review pinned GitHub Actions against their upstream releases when updating them.
