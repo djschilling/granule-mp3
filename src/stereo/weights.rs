@@ -63,7 +63,6 @@ pub(super) struct Weights {
     // The energy history advances at analysis time. Coded flags advance
     // separately when a frame leaves the lookahead queue.
     previous: [Option<[f32; 22]>; 2],
-    coded: Option<[[bool; 22]; 2]>,
 }
 
 impl Weights {
@@ -94,16 +93,6 @@ impl Weights {
                 Geometry::new(config, true, tilt),
             ],
             previous: [None; 2],
-            coded: None,
-        }
-    }
-
-    pub fn observe(&mut self, coded: &[Option<[bool; 22]>]) {
-        let history = self.coded.get_or_insert([[false; 22]; 2]);
-        for (old, new) in history.iter_mut().zip(coded) {
-            if let Some(new) = new {
-                *old = *new;
-            }
         }
     }
 
@@ -114,7 +103,7 @@ impl Weights {
         side: bool,
         fraction: f32,
         mid: Option<&[f32; 39]>,
-        mut pending: Option<(usize, &mut super::Deferred)>,
+        steady: &mut u32,
     ) -> (Unit, Option<[f32; 39]>) {
         if c.inactive() {
             return (
@@ -175,26 +164,15 @@ impl Weights {
                     _ => 0.,
                 };
             }
-            let mut cost = kappa * geom.effective;
-            // The side's additive mid-band penalty is independent of
-            // the hysteresis on regular channels.
-            if !side
-                && self.per <= 64
+            let cost = kappa * geom.effective;
+            if self.per <= 64
                 && !short
                 && geom.bark > 14.
                 && energy > c.xmin[i]
                 && let Some(prev) = &self.previous[ch]
                 && log2((energy + 1e-12) / (prev[b] + 1e-12)).abs() < 1.5
             {
-                if let Some(coded) = &self.coded {
-                    cost *= if coded[ch][b] { 1.35 } else { 1. / 1.175 };
-                } else if let Some((unit, list)) = &mut pending
-                    && cost != 0.
-                {
-                    list.push((*unit, b, cost));
-                    // Store the exact fraction until the scale is known.
-                    cost = 1.;
-                }
+                *steady |= 1 << b;
             }
             tuning.push((
                 weight * (reference * pow(c.xmin[i], self.alpha_band)),
@@ -222,7 +200,7 @@ impl Weights {
         let n = lines.len() as f32;
         let mut weight = g.weight;
         let mut blend = 0f32;
-        let stereo_air = self.config.stereo_air();
+        let stereo_air = self.config.high_profile();
         if self.per <= 48 && (!side || stereo_air) && energy > 0. {
             let first = if stereo_air { 14 } else { 17 };
             let amount = if short && b >= 9 {

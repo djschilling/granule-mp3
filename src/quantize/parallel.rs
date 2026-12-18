@@ -18,7 +18,7 @@ pub(crate) struct InitialFrame {
 
 pub(crate) struct PartialFrame {
     tables: Vec<UnitTable>,
-    preview: rate::Preview,
+    preview: rate::Totals,
 }
 
 #[derive(Clone, Copy)]
@@ -56,7 +56,6 @@ impl Builder {
         index: u64,
         units: &mut [Unit],
         buffers: Buffers,
-        weights_pending: bool,
     ) -> Result<Option<Precomputed>, Error> {
         let config = self.config;
         let profile = &self.profile;
@@ -100,8 +99,8 @@ impl Builder {
             profile,
         );
         // The arriving frame's padding and center are already final.
-        // Scales and hole penalties can still depend on the outgoing frame.
-        if !weights_pending && !params.calibration_pending {
+        // Calibration can still depend on the outgoing frame.
+        if !params.calibration_pending {
             let limits = Frame::limits(config, params.budget, params.calibration)?;
             return Frame::sample(
                 config,
@@ -114,7 +113,7 @@ impl Builder {
             )
             .map(|frame| Some(Precomputed::Complete(frame)));
         }
-        let preview = rate::Preview::new(&tables, params.calibration.center, profile.cap);
+        let preview = rate::totals(&tables, params.calibration.center, profile.cap);
         Ok(Some(Precomputed::Partial(PartialFrame { tables, preview })))
     }
 }
@@ -142,14 +141,11 @@ impl Precomputed {
         index: u64,
         budget: FrameBudget,
         calibration: Calibration,
-        pending: &crate::stereo::Deferred,
-        coded: &crate::stereo::Coded,
     ) -> Result<Frame, Error> {
         let profile = band::Profile::new(config);
         let (tables, totals) = match self {
             Self::Complete(frame) => return Ok(frame),
             Self::Initial(mut early) => {
-                debug_assert!(pending.is_empty());
                 apply_price(
                     &mut early.tables,
                     &early.waveforms,
@@ -158,18 +154,7 @@ impl Precomputed {
                 );
                 (early.tables, None)
             }
-            Self::Partial(mut part) => {
-                for &(u, b, cost) in pending {
-                    let factor = if coded[u % config.channels().count()][b] {
-                        1.35
-                    } else {
-                        1. / 1.175
-                    };
-                    part.tables[u].bands[b].set_hole_cost(cost * factor);
-                    part.preview.update(&part.tables, u, b);
-                }
-                (part.tables, Some(part.preview.sum()))
-            }
+            Self::Partial(part) => (part.tables, Some(part.preview)),
         };
         Frame::sample(
             config,
@@ -194,7 +179,7 @@ mod tests {
     use std::sync::mpsc;
 
     #[test]
-    fn early_sampling_preserves_order_after_feedback_and_recalibration() {
+    fn early_sampling_preserves_order_after_recalibration() {
         let config = Config::new(44100, Channels::Stereo, 96).unwrap();
         let budget = Reservoir::new(config).frame();
         let (send, recv) = mpsc::channel();
@@ -222,55 +207,39 @@ mod tests {
                     .collect(),
             })
             .collect();
-        let mut coded = [[false; 22]; 2];
-        coded[0][15] = true;
         for calibration_pending in [false, true] {
-            for pending in [vec![], vec![(0, 15, 2.1), (2, 20, 1.8), (3, 17, 0.42)]] {
-                let mut calibration = Calibration {
-                    center: -5.,
-                    ..Calibration::default()
-                };
-                send.send(Sampling {
-                    budget,
-                    calibration,
-                    calibration_pending,
-                })
+            let mut calibration = Calibration {
+                center: -5.,
+                ..Calibration::default()
+            };
+            send.send(Sampling {
+                budget,
+                calibration,
+                calibration_pending,
+            })
+            .unwrap();
+            let sampled = builder
+                .prepare(57, &mut input.clone(), Buffers::default())
+                .unwrap()
                 .unwrap();
-                let sampled = builder
-                    .prepare(
-                        57,
-                        &mut input.clone(),
-                        Buffers::default(),
-                        !pending.is_empty(),
-                    )
-                    .unwrap()
-                    .unwrap();
-                assert_eq!(
-                    matches!(sampled, Precomputed::Complete(_)),
-                    pending.is_empty() && !calibration_pending
-                );
-                if calibration_pending {
-                    calibration.bit_scale = 0.93;
-                    calibration.distortion_scale = 1.07;
-                }
-                let actual = sampled
-                    .finish(config, 57, budget, calibration, &pending, &coded)
-                    .unwrap();
-                let mut direct = input.clone();
-                for &(u, b, cost) in &pending {
-                    direct[u].bands[b].hole_cost =
-                        cost * if coded[u % 2][b] { 1.35 } else { 1. / 1.175 };
-                }
-                let expected = Frame::analyze(config, 57, budget, calibration, &direct).unwrap();
-                assert_eq!(actual.next_center(), expected.next_center());
-                assert_eq!(actual.prices(), expected.prices());
-                assert!(actual.curve().points().eq(expected.curve().points()));
+            assert_eq!(
+                matches!(sampled, Precomputed::Complete(_)),
+                !calibration_pending
+            );
+            if calibration_pending {
+                calibration.bit_scale = 0.93;
+                calibration.distortion_scale = 1.07;
             }
+            let actual = sampled.finish(config, 57, budget, calibration).unwrap();
+            let expected = Frame::analyze(config, 57, budget, calibration, &input).unwrap();
+            assert_eq!(actual.next_center(), expected.next_center());
+            assert_eq!(actual.prices(), expected.prices());
+            assert!(actual.curve().points().eq(expected.curve().points()));
         }
         drop(send);
         assert!(
             builder
-                .prepare(58, &mut input.clone(), Buffers::default(), false)
+                .prepare(58, &mut input.clone(), Buffers::default())
                 .unwrap()
                 .is_none()
         );

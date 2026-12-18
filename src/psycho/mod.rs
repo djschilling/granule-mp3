@@ -167,7 +167,8 @@ pub struct Model {
     mask_scale: f32,
     pending: Pending,
     analysis: Analysis,
-    pcm: Vec<i16>,
+    pcm: Vec<f32>,
+    resampler: Option<crate::resample::Downsampler>,
 }
 
 impl Model {
@@ -209,7 +210,8 @@ impl Model {
                 side_fraction: 0.,
             },
             analysis: Analysis::new(config),
-            pcm: vec![0; LEAD * channels],
+            pcm: vec![0.; LEAD * channels],
+            resampler: crate::resample::Downsampler::new(config),
         }
     }
 
@@ -221,12 +223,12 @@ impl Model {
         let source = &self.pcm[offset * n..(offset + 1024) * n];
         if n == 1 {
             for (dst, &x) in pcm[0].iter_mut().zip(source) {
-                *dst = x as f32 * gain;
+                *dst = x * gain;
             }
         } else {
             for (i, &[l, r]) in source.as_chunks::<2>().0.iter().enumerate() {
-                pcm[0][i] = l as f32 * gain;
-                pcm[1][i] = r as f32 * gain;
+                pcm[0][i] = l * gain;
+                pcm[1][i] = r * gain;
             }
         }
         let pcm = &pcm[..n];
@@ -361,14 +363,13 @@ impl Model {
         );
         self.hearing
             .update(decisions[0].loudness.max(decisions[1].loudness));
-        let mut spectra = self
-            .analysis
-            .push(
-                &self.pcm[LEAD * n..(LEAD + SAMPLES_PER_FRAME) * n],
-                |g, _| decisions[g % 2].block,
-            )
-            .unwrap()
-            .into_iter();
+        let mut spectra = Vec::with_capacity(2 * n);
+        self.analysis.frame(
+            &self.pcm[LEAD * n..(LEAD + SAMPLES_PER_FRAME) * n],
+            |g, _| decisions[g % 2].block,
+            &mut spectra,
+        );
+        let mut spectra = spectra.into_iter();
         let mut unit = 0;
         let granules = decisions.map(|mut d| {
             let stereo = if n == 2 {
@@ -424,23 +425,40 @@ impl Model {
 
     pub(crate) fn push_reusing(
         &mut self,
-        mut input: &[i16],
+        input: &[i16],
         buffers: &mut Buffers,
     ) -> Result<Vec<Frame>, IncompletePair> {
         let n = self.profile.config.channels().count();
         if !input.len().is_multiple_of(n) {
             return Err(IncompletePair);
         }
+        if let Some(mut filter) = self.resampler.take() {
+            filter.convert(input, false);
+            let frames = self.append(&filter.pcm, buffers);
+            self.resampler = Some(filter);
+            Ok(frames)
+        } else {
+            Ok(self.append(input, buffers))
+        }
+    }
+
+    fn append<T: Copy + Into<f32>>(
+        &mut self,
+        mut input: &[T],
+        buffers: &mut Buffers,
+    ) -> Vec<Frame> {
+        let n = self.profile.config.channels().count();
         let mut frames = vec![];
         while !input.is_empty() {
             let take = (NEEDED * n - self.pcm.len()).min(input.len());
-            self.pcm.extend_from_slice(&input[..take]);
+            self.pcm
+                .extend(input[..take].iter().copied().map(Into::into));
             input = &input[take..];
             if self.pcm.len() == NEEDED * n {
                 frames.push(self.frame(buffers));
             }
         }
-        Ok(frames)
+        frames
     }
 
     /// Zero-pad the remaining input and drain the analysis delay once.
@@ -450,10 +468,14 @@ impl Model {
 
     pub(crate) fn finish_with_lookahead(mut self, extra: usize) -> Vec<Frame> {
         let n = self.profile.config.channels().count();
-        let remaining = self.pcm.len() / n - LEAD;
         let mut frames = vec![];
+        if let Some(mut filter) = self.resampler.take() {
+            filter.convert(&[], true);
+            frames = self.append(&filter.pcm, &mut Buffers::default());
+        }
+        let remaining = self.pcm.len() / n - LEAD;
         for _ in 0..=remaining.div_ceil(SAMPLES_PER_FRAME) + extra {
-            self.pcm.resize(NEEDED * n, 0);
+            self.pcm.resize(NEEDED * n, 0.);
             frames.push(self.frame(&mut Buffers::default()));
         }
         frames

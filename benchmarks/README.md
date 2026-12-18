@@ -1,5 +1,9 @@
 # MP3 encoding benchmarks
 
+See the [current comparison with FLAME 1a4f065](flame-1a4f065/README.md) for updated timings, audio quality and reproduction steps. The measurements below use the previous FLAME revision 28370fe. The archived MP3 hashes apply only to that version of the encoder.
+
+## Previous development measurements
+
 On an Apple M5 Pro, the four-thread Rust encoder achieved **1.93× the throughput of serial Rust** and **2.02× the throughput of single-threaded FLAME** in memory. Each figure is the median of 13 per-case speed ratios. These are measurements of the [encoder](../src/encoder.rs) on one machine during development. The command-line timings use the [raw PCM example](../examples/native.rs) from that run. They exclude the new WAV reader.
 
 ## Process timings
@@ -95,6 +99,8 @@ python3 scripts/compare-parallel.py --in-memory --rounds 18
 
 The first run downloads audio and writes results under `target/comparison/`. Use `target/comparison/venv/bin/python scripts/compare.py --quality-only` to rescore existing files. For a paired comparison, save both executables before changing the encoder. Rebuild the examples after your edits using the same compiler options.
 
+The remaining historical commands require builds that reproduce the archived MP3 bytes. Use the [current benchmark commands](flame-1a4f065/README.md#reproduce-the-main-and-additional-sets) for this checkout.
+
 ```sh
 before=$(mktemp -d "$PWD/target/baseline.XXXXXX")
 cp target/release/examples/native target/release/examples/compare "$before/"
@@ -121,7 +127,7 @@ After serial optimization the median serial Rust time was 98.1% of the C time, w
 
 [Timings and hashes](performance.csv) · [Raw trials](trials.csv) · [Control](single-repeat.csv) · [Continuous recording](single-streaming.csv) · [Earlier C profiling](c-profile/README.md)
 
-To compare the current checkout against the archived inputs and output hashes, run
+To check the archived inputs and output hashes on the earlier Granule revision 9270296, run
 
 ```sh
 target/comparison/venv/bin/python scripts/compare.py --serial --baseline benchmarks/pre-single/performance.csv

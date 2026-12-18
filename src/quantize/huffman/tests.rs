@@ -256,3 +256,34 @@ fn region_minima_match_scalar_at_every_mpeg_magnitude() {
         assert_eq!(costs.region(0, 1, costs.rules[0]), expected);
     }
 }
+
+#[test]
+fn sparse_high_pairs_skip_zero_bands_and_keep_quad_alignment() {
+    for hz in [44100, 48000] {
+        let bands = crate::Config::new(hz, crate::Channels::Stereo, 80)
+            .unwrap()
+            .band_edges(Block::Long);
+        for high in [301, 302, 405, 512, 573, 575] {
+            let mut x = [0; 576];
+            x[high] = 1;
+            let split = high & !1;
+            let actual = layout(&x, Block::Long, bands);
+            let end = split + 2;
+            if end == 576 {
+                assert_eq!(actual, scalar_layout(&x, bands));
+            } else {
+                assert_eq!(actual.ends[2], split);
+                assert_eq!(actual.count1_end, end + 2);
+                assert_eq!(actual.region_bits, [0; 3]);
+                assert_eq!(actual.bits, count1(&x[split..end + 2]).bits);
+                assert!(actual.bits < scalar_layout(&x, bands).bits);
+            }
+            assert!(layout(&x, Block::Short, bands).ends[2] <= 2);
+            x[0] = 4;
+            x[high - 4] = 1;
+            let used = layout(&x, Block::Long, bands);
+            assert!(used.bits <= scalar_layout(&x, bands).bits);
+            assert!((used.count1_end - used.ends[2]).is_multiple_of(4));
+        }
+    }
+}

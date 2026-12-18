@@ -482,22 +482,41 @@ impl Trial<'_> {
         // The reverse pass visits disjoint quads. Only band states
         // carry over, so defer coefficient writes to the winning trim.
         let backup = self.states;
-        let mut accumulated = 0.;
+        let (mut distortion, mut penalty, mut bits) = (0., 0., 0u32);
         let mut best = (-1e-7, end);
         for i in (start..end).step_by(4).rev() {
             let mask = pattern(&self.q[i..i + 4]);
-            let delta = if mask == 0 {
-                0.
-            } else {
-                let edit = self.flip(i, mask, false);
-                for (b, state) in edit.updates {
-                    if b != usize::MAX {
-                        self.states[b] = state;
+            bits += u32::from(lens[mask]);
+            if mask != 0 {
+                // Update energy one line at a time. Fusing the subtraction
+                // matters near zero because envelope cost uses sqrt(energy).
+                let mut changed = 0u64;
+                for line in i..i + 4 {
+                    if self.q[line] == 0 {
+                        continue;
                     }
+                    let b = self.bands[line] as usize;
+                    let t = &self.tables[b];
+                    let x = t.source.spectrum[line - t.pos.start].abs();
+                    let step = self.factors[b].0;
+                    let s = &mut self.states[b];
+                    let err = x - step;
+                    s.noise = (-err).mul_add(err, x.mul_add(x, s.noise)).max(0.);
+                    s.energy = (-step).mul_add(step, s.energy).max(0.);
+                    changed |= 1 << b;
                 }
-                edit.delta
-            };
-            accumulated += delta - self.lambda * f32::from(lens[mask]);
+                while changed != 0 {
+                    let b = changed.trailing_zeros() as usize;
+                    changed &= changed - 1;
+                    let old = self.states[b];
+                    let new =
+                        State::new(&self.tables[b], self.profile, old.noise, old.energy, true);
+                    distortion += new.d - old.d;
+                    penalty += new.penalty - old.penalty;
+                    self.states[b] = new;
+                }
+            }
+            let accumulated = distortion + self.lp * penalty - self.lambda * bits as f32;
             if accumulated < best.0 {
                 best = (accumulated, i);
             }

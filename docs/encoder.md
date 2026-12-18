@@ -66,20 +66,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Stereo and band weights
 
-[Processor](../src/stereo/mod.rs) compares perceptual entropy across both granules. With matching block types it chooses mid/side if entropy is lower or equal, or if both granules have less than 5% side energy. `entropy_mode` records the initial decision and `mode` the final one. The mid and side coefficients are the sum and difference divided by √2. Noise thresholds are recomputed for the transformed spectra. The 44.1 kHz stereo profiles at 64 and 80 kbit/s also redistribute diffuse high-frequency energy in long blocks.
+[Processor](../src/stereo/mod.rs) compares perceptual entropy across both granules. With matching block types it chooses mid/side if entropy is lower or equal, or if both granules have less than 5% side energy. `entropy_mode` records the initial decision and `mode` the final one. The mid and side coefficients are the sum and difference divided by √2. Noise thresholds are recomputed for the transformed spectra. The 44.1 and 48 kHz stereo profiles at 64 and 80 kbit/s redistribute diffuse high-frequency energy in long blocks and request low-pass cutoffs of 18.5 and 19 kHz respectively.
 
-[Band weights](../src/stereo/weights.rs) depend on bandwidth, bitrate per channel, tonality, the low-pass filter and the masking threshold. Each band gets an error weight, a penalty for missing energy and an envelope contribution. Silence has an empty band list. At up to 64 kbit/s per channel, previously coded bands influence the penalty for losing stable high frequencies.
+[Band weights](../src/stereo/weights.rs) depend on bandwidth, bitrate per channel, tonality, the low-pass filter and the masking threshold. Each band gets an error weight, a penalty for missing energy and an envelope contribution. Silence has an empty band list. At up to 64 kbit/s per channel, the analysis records a mask of steady high bands. The preview uses unscaled penalties. Immediately before solving, both granules use the last granule of the previous output frame. Its coded bands receive a penalty multiplier of 1.35 and its uncoded bands receive 1/1.175. History is retained for short or silent units.
 
 This diagnostic pipeline plans one frame at a time. For full lookahead and final coefficient optimization, use `Encoder`.
 
 ```rust
 use granule_mp3::{Channels, Config, psycho::Model, stereo::Processor,
-                 quantize::{Calibration, Frame}, bitstream::Writer};
+                 quantize::{Calibration, Feedback, Frame}, bitstream::Writer};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::new(44_100, Channels::Stereo, 96)?;
     let mut model = Model::new(config);
     let mut stereo = Processor::new(config);
+    let mut feedback = Feedback::default();
     let mut writer = Writer::new(config);
     let mut mp3 = Vec::new();
     let mut calibration = Calibration::default();
@@ -93,11 +94,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let prepared = stereo.prepare(analysis)?;
         let reservoir = writer.reservoir();
         let budget = reservoir.frame();
-        let frame = Frame::analyze(config, i as u64, budget, calibration, &prepared.units)?;
+        let mut frame = Frame::analyze(config, i as u64, budget, calibration, &prepared.units)?;
         let plan = reservoir.plan(std::slice::from_ref(frame.curve()), last_price, None)?;
+        feedback.apply(&mut frame, prepared.steady);
         let output = frame.quantize(&plan, budget.available_bits)?;
         mp3.extend(writer.write_frame(prepared.mode, &output, false)?);
-        stereo.observe(&prepared, &output)?;
+        feedback.observe(&frame, &output);
         calibration.center = frame.next_center();
         calibration.observe(&frame, &output);
         last_price = output.log2_lambda;
@@ -163,12 +165,12 @@ In the streaming encoder, the calibration center advances when a frame enters th
 
 ## Parallel execution
 
-[ParallelEncoder](../src/encoder/parallel.rs) keeps the 48-frame lookahead and allows four more frames in flight. The caller analyzes PCM, selects stereo mode and writes bytes. Two workers alternate frames. They [precompute](../src/quantize/parallel.rs) at most 20 nonzero steps per band until the next bit price is known. After startup, bands without a missing-energy penalty can wait for that price and often stop at silence. The worker can evaluate a complete curve when all weights and calibration factors are final. Otherwise the ordered solver corrects the affected rows and sums them in serial order.
+[ParallelEncoder](../src/encoder/parallel.rs) keeps the 48-frame lookahead and allows four more frames in flight. The caller analyzes PCM, selects stereo mode and writes bytes. Two workers alternate frames. They [precompute](../src/quantize/parallel.rs) at most 20 nonzero steps per band until the next bit price is known. After startup, bands without a missing-energy penalty can wait for that price and often stop at silence. The worker accumulates rate and distortion in serial order. When calibration depends on the outgoing frame, the ordered solver applies the final scales to those totals.
 
 The solver owns planning, RDOQ and reservoir accounting. It sends the next price before quantizing the oldest frame. Finished frames return their spectrum and candidate buffers to the caller. At end of stream, zero-bit, zero-distortion curves fill the remaining planning window after the analysis delay has drained.
 
 ## Bitstream
 
-[Writer](../src/bitstream/mod.rs) shares the quantizer's [Huffman region search](../src/quantize/huffman.rs). Cumulative table costs make it possible to move boundaries without recounting each pair. The [packer](../src/bitstream/pack.rs) writes headers, side information, scalefactors, pairs, escape bits, signs and `count1` groups. CRC, mixed blocks and scalefactor reuse (SCFSI) are disabled.
+[Writer](../src/bitstream/mod.rs) shares the quantizer's [Huffman region search](../src/quantize/huffman.rs). Cumulative table costs make it possible to move boundaries without recounting each pair. For normal long blocks, the search tries up to three additional splits after runs of at least 16 zero lines. Table zero can then encode the gap without spending bits on silent quadruples. The [packer](../src/bitstream/pack.rs) writes headers, side information, scalefactors, pairs, escape bits, signs and `count1` groups. CRC, mixed blocks and scalefactor reuse (SCFSI) are disabled.
 
 The writer fills unused slots in earlier frames with later audio data and sets `main_data_begin`. A call may return several frames or none. `write_frame` charges the bits to the writer's reservoir. Set `reset` to drain it at a segment boundary. `Writer::finish` returns pending bytes without adding another frame.

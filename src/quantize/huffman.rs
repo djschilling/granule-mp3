@@ -122,7 +122,8 @@ fn select(x: &[u16]) -> Choice {
 
 // Each family uses the same lookup table throughout its magnitude range.
 // Escape lengths depend on the exact maximum and are added after summing.
-const BOOKS: [&[u64; 256]; 8] = [&ONE, &ONE, &TWO, &THREE, &FIVE, &SEVEN, &FIFTEEN, &ESCAPE];
+const ZERO: [u64; 256] = [0; 256];
+const BOOKS: [&[u64; 256]; 8] = [&ZERO, &ONE, &TWO, &THREE, &FIVE, &SEVEN, &FIFTEEN, &ESCAPE];
 
 #[inline]
 pub(super) fn family(max: u16) -> usize {
@@ -619,6 +620,41 @@ pub(crate) fn layout(x: &[u16; 576], block: Block, bands: &[usize]) -> Layout {
             .iter()
             .rposition(|&[a, b, c, d]| a | b | c | d > 1)
             .map_or(0, |i| 4 * (i + 1));
+    let mut best = layout_at(x, block, bands, big, end);
+    if block != Block::Long || end - big < 24 {
+        return best;
+    }
+    // A region using table zero can skip a silent gap for free. Try
+    // ending big_values just before sparse high-frequency pairs.
+    let mut start = None;
+    let mut tried = 0;
+    for pair in bands[bands.partition_point(|&b| b < big)..].windows(2) {
+        let lo = pair[0];
+        if lo >= end {
+            break;
+        }
+        let band = &x[lo..pair[1]];
+        if band.iter().all(|&q| q == 0) {
+            start.get_or_insert(lo);
+        } else if let Some(first) = start.take() {
+            let split = (lo + band.iter().position(|&q| q != 0).unwrap()) & !1;
+            let aligned = end + ((end - split) & 2);
+            if split - first >= 16 && aligned <= x.len() {
+                let other = layout_at(x, block, bands, split, aligned);
+                if other.bits < best.bits {
+                    best = other;
+                }
+                tried += 1;
+                if tried == 3 {
+                    break;
+                }
+            }
+        }
+    }
+    best
+}
+
+fn layout_at(x: &[u16; 576], block: Block, bands: &[usize], big: usize, end: usize) -> Layout {
     let normal = Suffix {
         big,
         end,
@@ -634,12 +670,14 @@ pub(crate) fn layout(x: &[u16; 576], block: Block, bands: &[usize]) -> Layout {
         };
     }
     // Move one additional pair into the quad region with two zero lines.
-    let alternate = (end < 576 && x[big - 2..big].iter().all(|&q| q <= 1)).then(|| Suffix {
-        big: big - 2,
-        end: end + 2,
-        tail: count1(&x[big - 2..end + 2]),
-        ..Suffix::default()
-    });
+    let alternate =
+        (end < 576 && x[end - 2] | x[end - 1] != 0 && x[big - 2..big].iter().all(|&q| q <= 1))
+            .then(|| Suffix {
+                big: big - 2,
+                end: end + 2,
+                tail: count1(&x[big - 2..end + 2]),
+                ..Suffix::default()
+            });
     if block != Block::Long {
         let switched = |s: Suffix| {
             let split = s.big.min(36);
@@ -705,7 +743,7 @@ pub(crate) fn layout(x: &[u16; 576], block: Block, bands: &[usize]) -> Layout {
             && bands[k] < alt.big
         {
             // Moving one binary pair into count1 leaves the maximum
-            // unchanged since its preceding pair is non-binary.
+            // unchanged after a non-binary pair or inside a zero run.
             let removed = BOOKS[class][usize::from(x[big - 2] * 16 + x[big - 1])];
             let other = max.minimum(sum - removed) + alt.tail.bits;
             if other < bits {
@@ -772,6 +810,21 @@ pub(crate) fn layout(x: &[u16; 576], block: Block, bands: &[usize]) -> Layout {
 }
 
 impl Layout {
+    /// Screen a binary edit in the count1 tail with fixed big_values.
+    /// A shifted quad alignment still requires the full region search.
+    pub(super) fn tail_bits(&self, x: &[u16; 576], changed_end: usize) -> Option<usize> {
+        let big = self.ends[2];
+        if big != 0 && x[big - 2] | x[big - 1] <= 1 {
+            return None;
+        }
+        let mut end = changed_end.max(self.count1_end);
+        while end > big && x[end - 2] | x[end - 1] == 0 {
+            end -= 2;
+        }
+        ((end - big).is_multiple_of(4))
+            .then(|| self.region_bits.iter().sum::<usize>() + count1(&x[big..end]).bits)
+    }
+
     /// One complete long band was edited inside big_values. Its original
     /// region boundaries stay fixed during screening, so only that region
     /// needs a new table choice. The count1 portion is unchanged.

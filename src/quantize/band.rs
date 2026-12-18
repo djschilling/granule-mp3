@@ -540,13 +540,14 @@ impl Table {
         }
     }
 
-    pub fn set_hole_cost(&mut self, cost: f32) {
-        self.source.hole_cost = cost;
-        if self.metric.penalty != 0. {
-            debug_assert_eq!(self.metric.penalty, 1.);
-            self.metric.penalty = cost;
+    pub fn scale_hole_cost(&mut self, scale: f32) {
+        if self.metric.penalty > 0. {
+            self.source.hole_cost *= scale;
+            self.metric.penalty *= scale;
             for c in &mut self.candidates {
-                c.penalty *= cost;
+                // FLAME stores bits plus penalty. Preserve its f32 rounding.
+                let bits = c.bits as f32;
+                c.penalty = (bits + scale * ((bits + c.penalty) - bits)) - bits;
             }
         }
     }
@@ -583,7 +584,7 @@ impl Table {
             p.air_target > 0.0 && b.envelope > 0.01 && pos.band >= if pos.short { 27 } else { 14 };
         let kernel = kernel::Kernel::new(xp, &b.spectrum, m.blend != 0. || m.penalty != 0.);
         let adj = ADJ.first_chunk().unwrap();
-        let trim = p.air_target > 0.0 && pos.last && !pos.short;
+        let trim = pos.last && !pos.short;
         let steps = &*FACTORS;
         let first = (self.zero - MIN_STEP) as usize;
         let end = first.min(MAX_STEPS - 1);

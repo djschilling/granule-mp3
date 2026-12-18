@@ -14,23 +14,26 @@ pub fn run(mut command: Command, config: Config, pcm: &[i16]) -> Output {
     } else {
         "j"
     };
+    command.args([
+        "--silent",
+        "--noreplaygain",
+        "-t",
+        "--cbr",
+        "-q",
+        "2",
+        "-m",
+        mode,
+        "-b",
+        &config.kbps().to_string(),
+    ]);
+    if config.input_sample_rate() == config.sample_rate() {
+        command.args(["--resample", &config.sample_rate().to_string()]);
+    }
     let mut child = command
         .args([
-            "--silent",
-            "--noreplaygain",
-            "-t",
-            "--cbr",
-            "-q",
-            "2",
-            "-m",
-            mode,
-            "-b",
-            &config.kbps().to_string(),
-            "--resample",
-            &config.sample_rate().to_string(),
             "-r",
             "-s",
-            &config.sample_rate().to_string(),
+            &config.input_sample_rate().to_string(),
             "--signed",
             "--little-endian",
             "--bitwidth",

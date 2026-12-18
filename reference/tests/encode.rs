@@ -142,3 +142,36 @@ fn native_lookahead_and_flush_match_c() {
         }
     }
 }
+
+#[test]
+fn high_rate_inputs_follow_flame_output_selection() {
+    for (hz, channels, target) in [
+        (46000, Mono, 44100),
+        (88200, Stereo, 44100),
+        (96000, Mono, 48000),
+        (176400, Mono, 44100),
+        (192000, Stereo, 48000),
+    ] {
+        let config = Config::for_input(hz, channels, 80).unwrap();
+        assert_eq!(config.sample_rate(), target);
+        let pcm = signal(config, hz as usize + 17);
+        let expected = oracle::cli(config, &pcm);
+        let wrapped = encode(config, &pcm).unwrap();
+        let mut rust = granule_mp3::Encoder::new(config);
+        let mut actual = Vec::new();
+        rust.push(&pcm, &mut actual).unwrap();
+        rust.finish(&mut actual).unwrap();
+        let frames = inspect(config, &expected).unwrap().frames;
+        assert_eq!(
+            inspect(config, &wrapped).unwrap().frames,
+            frames,
+            "{config:?}"
+        );
+        assert_eq!(
+            inspect(config, &actual).unwrap().frames,
+            frames,
+            "{config:?}"
+        );
+        assert_eq!(actual.len(), expected.len());
+    }
+}

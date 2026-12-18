@@ -137,13 +137,16 @@ def length_cases(rows, directory, previous):
                        bytes=str(len(expected)), pcm_sha256=sha256(pcm).hexdigest())
 
 
-def in_memory(rows, rounds, quick, lengths_baseline=None):
+def in_memory(rows, rounds, quick, lengths_baseline=None, folder=OUT, reverse=False):
     """Measure all current encoders together. Keep round zero out of the medians."""
     program = BIN / "compare"
-    dest = OUT / ("parallel-memory-quick.csv" if quick else "parallel-memory.csv")
+    dest = folder / ("parallel-memory-quick.csv" if quick else "parallel-memory.csv")
+    if reverse:
+        rows = rows[::-1]
+        dest = folder / "parallel-control.csv"
     names = {"Rust": "parallel", "Rust-serial": "serial", "C": "C"}
     corpus = []
-    with TemporaryDirectory(dir=OUT) as tmp:
+    with TemporaryDirectory(dir=folder) as tmp:
         if lengths_baseline:
             dest = OUT / "parallel-lengths.csv"
             rows = length_cases(rows, Path(tmp), lengths_baseline)
@@ -153,7 +156,7 @@ def in_memory(rows, rounds, quick, lengths_baseline=None):
             log.writerow([*PROFILE, "round", "position", "variant", "time_ns", "frames", "bytes"])
             for case in rows:
                 name, hz, channels, rate = (case[k] for k in PROFILE)
-                source = case.get("source", OUT / f"{name}.raw")
+                source = case.get("source", folder / f"{name}.raw")
                 if sha256(source.read_bytes()).hexdigest() != case["pcm_sha256"]:
                     raise ValueError(f"{name} PCM differs from the original benchmark")
                 times = {key: [] for key in names.values()}
@@ -199,7 +202,13 @@ def main():
                         help="Measure the three current encoders in memory")
     parser.add_argument("--lengths", action="store_true",
                         help="Measure speech and mix from 1 to 4800 input frames in memory")
+    parser.add_argument("--extra-48k", action="store_true",
+                        help="Use the extra 48 kHz measurements from compare.py")
+    parser.add_argument("--reverse", action="store_true",
+                        help="Repeat the in-memory cases in reverse order as parallel-control.csv")
     args = parser.parse_args()
+    if (args.extra_48k or args.reverse) and (not args.in_memory or args.quick or args.lengths):
+        parser.error("--extra-48k and --reverse require a full --in-memory run")
     if args.rounds is None:
         args.rounds = 18 if args.in_memory or args.lengths else 16
     if args.rounds < 1:
@@ -210,7 +219,13 @@ def main():
             parser.error("--lengths cannot be combined with --quick")
         return in_memory(cases(False, False), args.rounds, False, args.previous_native)
     if args.in_memory:
-        return in_memory(cases(args.quick, False), args.rounds, args.quick)
+        folder = OUT / "extra-48k" if args.extra_48k else OUT
+        if args.extra_48k:
+            with (folder / "performance.csv").open() as source:
+                rows = list(csv.DictReader(source))
+        else:
+            rows = cases(args.quick, False)
+        return in_memory(rows, args.rounds, args.quick, folder=folder, reverse=args.reverse)
     for exe in (args.previous_native, BIN / "native", BIN / "encode"):
         if not exe.is_file() or not os.access(exe, os.X_OK):
             parser.error(f"Missing executable {exe}")

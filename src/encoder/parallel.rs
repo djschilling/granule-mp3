@@ -13,7 +13,6 @@ const MAX_PENDING: usize = DEFAULT_LOOKAHEAD + AHEAD;
 struct Job {
     index: u64,
     prepared: stereo::Frame,
-    pending: stereo::Deferred,
     buffers: quantize::Buffers,
 }
 
@@ -52,7 +51,6 @@ fn prepare(
             job.index,
             &mut job.prepared.units,
             std::mem::take(&mut job.buffers),
-            !job.pending.is_empty(),
         );
         let Some(tables) = tables.transpose() else {
             return;
@@ -70,7 +68,6 @@ fn solve(
     steps: Vec<Sender<quantize::Sampling>>,
 ) {
     let mut pipeline = Pipeline::new(config);
-    let mut coded = [[false; 22]; 2];
     // Tell the next worker about the new sampling center before solving
     // the oldest frame. Flag any calibration change it must wait for.
     // The last notification can race with the explicit end marker.
@@ -101,8 +98,6 @@ fn solve(
                     job.index,
                     pipeline.preview.frame(),
                     pipeline.calibration,
-                    &job.pending,
-                    &coded,
                 )
             })
             .map_err(EncodeError::Quantization)
@@ -116,14 +111,6 @@ fn solve(
         let Some(result) = result.transpose() else {
             continue;
         };
-        if let Ok(done) = &result {
-            let flags = stereo::coded_bands(config, &done.pending.prepared, &done.q);
-            for (dst, src) in coded.iter_mut().zip(flags) {
-                if let Some(b) = src {
-                    *dst = b;
-                }
-            }
-        }
         let failed = result.is_err();
         if send.send(result).is_err() || failed {
             return;
@@ -239,15 +226,14 @@ impl ParallelEncoder {
             self.receive(out)?;
         }
         let index = self.submitted;
-        let (prepared, pending) = self
+        let prepared = self
             .stereo
-            .prepare_ahead(frame, index > DEFAULT_LOOKAHEAD as u64)
+            .prepare_stream(frame)
             .map_err(EncodeError::Quantization)?;
         self.send(
             Some(Job {
                 index,
                 prepared,
-                pending,
                 buffers,
             }),
             out,

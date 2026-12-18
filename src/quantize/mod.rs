@@ -160,6 +160,55 @@ impl Config {
     }
 }
 
+/// Previous output granule for FLAME's high-band hysteresis.
+/// Keep a separate history for each stream.
+#[derive(Default)]
+pub struct Feedback {
+    coded: Option<[[bool; 22]; 2]>,
+}
+
+impl Feedback {
+    /// Apply once after sampling the preview, immediately before solving.
+    pub fn apply(&self, frame: &mut Frame, steady: [u32; 4]) {
+        let Some(coded) = &self.coded else { return };
+        let channels = frame.config.channels().count();
+        for (i, (unit, mut mask)) in frame.units.iter_mut().zip(steady).enumerate() {
+            while mask != 0 {
+                let b = mask.trailing_zeros() as usize;
+                mask &= mask - 1;
+                if b >= 22 {
+                    continue;
+                }
+                let scale = if coded[i % channels][b] {
+                    1.35
+                } else {
+                    1. / 1.175
+                };
+                if b < unit.bands.len() {
+                    unit.bands[b].scale_hole_cost(scale);
+                }
+            }
+        }
+    }
+
+    /// Commit the last granule, retaining history for short or silent units.
+    pub fn observe(&mut self, frame: &Frame, output: &QuantizedFrame) {
+        let n = frame.config.channels().count();
+        let edges = frame.config.band_edges(Block::Long);
+        let coded = self.coded.get_or_insert([[false; 22]; 2]);
+        for (ch, dst) in coded[..n].iter_mut().enumerate() {
+            let unit = &frame.units[n + ch];
+            if unit.block != Block::Short
+                && let Some(q) = output.units.get(n + ch)
+            {
+                for (b, flag) in dst.iter_mut().take(unit.bands.len()).enumerate() {
+                    *flag = q.lines[edges[b]..edges[b + 1]].iter().any(|&v| v != 0);
+                }
+            }
+        }
+    }
+}
+
 impl Frame {
     /// Supply two granules in granule-major order, with left/right or mid/side
     /// adjacent. The frame index seeds deterministic high-frequency dithering.

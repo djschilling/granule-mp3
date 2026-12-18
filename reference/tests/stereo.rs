@@ -70,20 +70,11 @@ fn check(config: Config, pcm: &[i16], stats: &mut Stats) {
     let mut offset = 0;
     let mut emitted = 0;
     for (i, input) in frames.into_iter().enumerate() {
-        // Replay only the quantizer's prior nonzero flags, at the exact
-        // time each older frame was committed by the C lookahead queue.
         while trace.peek().is_some_and(|line| line.starts_with("F ")) {
             let mut fields = trace.next().unwrap().split_whitespace().skip(1);
             assert_eq!(fields.next().unwrap().parse::<usize>().unwrap(), emitted);
             emitted += 1;
             stats.feedback += 1;
-            let coded: Vec<_> = fields
-                .map(|x| {
-                    let mask = x.parse::<i32>().unwrap();
-                    (mask >= 0).then(|| std::array::from_fn(|b| mask & (1 << b) != 0))
-                })
-                .collect();
-            processor.observe_bands(&coded).unwrap();
         }
         let frame = processor.prepare(input).unwrap();
         let mut fields = trace.next().unwrap().split_whitespace();
@@ -155,6 +146,20 @@ fn check(config: Config, pcm: &[i16], stats: &mut Stats) {
             assert_eq!(
                 fields.next().unwrap().parse::<usize>().unwrap(),
                 u.bands.len(),
+                "{config:?} frame {i} unit {j}"
+            );
+            // A band with no hole penalty is never scaled, even if its
+            // energy happens to exceed a near-zero masking threshold.
+            let eligible = u.bands.iter().enumerate().fold(0u32, |mask, (b, band)| {
+                if b < 22 && band.hole_cost > 0. {
+                    mask | (1 << b)
+                } else {
+                    mask
+                }
+            });
+            assert_eq!(
+                frame.steady[j] & eligible,
+                fields.next().unwrap().parse::<u32>().unwrap() & eligible,
                 "{config:?} frame {i} unit {j}"
             );
             let n = config.channels().count();

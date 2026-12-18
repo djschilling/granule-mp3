@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: LGPL-2.0-or-later
+// Rust port of LAME util.c, modified 2026-12-18. See NOTICE.md.
+//! Streaming downsampling with LAME's Blackman-windowed sinc filter.
+use crate::Config;
+use std::f64::consts::PI;
+
+// Integer ratios use 33 taps centered on an input sample. Other ratios
+// use 32 taps with a phase between the two middle samples.
+const HALF: usize = 16;
+const MAX_PHASES: u32 = 320;
+
+pub(crate) struct Downsampler {
+    filters: Vec<[f32; 33]>,
+    channels: usize,
+    input: u32,
+    output: u32,
+    // Source position in units of 1/output samples, relative to the
+    // first sample after the retained left half of the filter.
+    position: u64,
+    history: Vec<f32>,
+    pub pcm: Vec<f32>,
+}
+
+fn filter(length: usize, offset: f64, cutoff: f64) -> [f32; 33] {
+    let mut taps = [0.; 33];
+    for (i, tap) in taps[..=length].iter_mut().enumerate() {
+        let x = ((i as f64 - offset) / length as f64).clamp(0., 1.);
+        let window = 0.42 - 0.5 * (2. * PI * x).cos() + 0.08 * (4. * PI * x).cos();
+        let angle = PI * length as f64 * (x - 0.5);
+        *tap = if angle == 0. {
+            cutoff
+        } else {
+            window * (angle * cutoff).sin() / angle
+        } as f32;
+    }
+    let sum = taps.iter().sum::<f32>();
+    for tap in &mut taps {
+        *tap /= sum;
+    }
+    taps
+}
+
+impl Downsampler {
+    pub fn new(config: Config) -> Option<Self> {
+        let input = config.input_sample_rate();
+        let output = config.sample_rate();
+        if input == output {
+            return None;
+        }
+        let channels = config.channels().count();
+        let (mut a, mut b) = (input, output);
+        while b != 0 {
+            (a, b) = (b, a % b);
+        }
+        let phases = (output / a).min(MAX_PHASES);
+        let cutoff = f64::from(output) / f64::from(input);
+        let filters = if phases == 1 {
+            vec![filter(32, 0., cutoff)]
+        } else {
+            (0..=2 * phases)
+                .map(|i| filter(31, f64::from(i) / f64::from(2 * phases) - 0.5, cutoff))
+                .collect()
+        };
+        let left = if phases == 1 { HALF } else { HALF - 1 };
+        Some(Self {
+            filters,
+            channels,
+            input,
+            output,
+            position: 0,
+            history: vec![0.; left * channels],
+            pcm: Vec::new(),
+        })
+    }
+
+    pub fn convert(&mut self, input: &[i16], finish: bool) {
+        self.pcm.clear();
+        let n = self.channels;
+        self.history.extend(input.iter().copied().map(f32::from));
+        if finish {
+            // Complete the last centered windows without extending the signal.
+            self.history.resize(self.history.len() + HALF * n, 0.);
+        }
+        let length = if self.filters.len() == 1 { 33 } else { 32 };
+        let rate = u64::from(self.output);
+        let ready = (self.history.len() / n).saturating_sub(length - 1);
+        while self.position / rate < ready as u64 {
+            let start = (self.position / rate) as usize * n;
+            let phase =
+                ((self.position % rate) * (self.filters.len() - 1) as u64 + rate / 2) / rate;
+            let taps = &self.filters[phase as usize][..length];
+            let samples = &self.history[start..start + length * n];
+            if n == 1 {
+                self.pcm.push(
+                    samples
+                        .iter()
+                        .zip(taps)
+                        .fold(0., |s, (x, w)| x.mul_add(*w, s)),
+                );
+            } else {
+                let (mut l, mut r) = (0., 0.);
+                for (&[a, b], &w) in samples.as_chunks::<2>().0.iter().zip(taps) {
+                    l = a.mul_add(w, l);
+                    r = b.mul_add(w, r);
+                }
+                self.pcm.extend([l, r]);
+            }
+            self.position += u64::from(self.input);
+        }
+        self.history.drain(..ready * n);
+        self.position -= ready as u64 * rate;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Channels::{Mono, Stereo};
+
+    #[test]
+    fn exact_clock_and_chunk_independence() {
+        for (rate, expected) in [
+            (44101, 44100),
+            (46000, 44100),
+            (48001, 48000),
+            (88200, 44100),
+            (96000, 48000),
+            (100000, 48000),
+            (176400, 44100),
+            (192000, 48000),
+        ] {
+            let config = Config::for_input(rate, Stereo, 80).unwrap();
+            assert_eq!(config.sample_rate(), expected);
+            let input: Vec<_> = (0..9317).flat_map(|i| [(i * 377) as i16, 0]).collect();
+            let mut reference = Downsampler::new(config).unwrap();
+            reference.convert(&input, true);
+            assert_eq!(
+                reference.pcm.len(),
+                2 * (9317 * expected as usize).div_ceil(rate as usize)
+            );
+            assert!(reference.pcm.iter().skip(1).step_by(2).all(|&x| x == 0.));
+            for size in [2, 34, 2222] {
+                let mut filter = Downsampler::new(config).unwrap();
+                let mut result = Vec::new();
+                for chunk in input.chunks(size) {
+                    filter.convert(chunk, false);
+                    result.extend_from_slice(&filter.pcm);
+                    assert!(filter.history.len() <= 64);
+                }
+                filter.convert(&[], true);
+                result.extend_from_slice(&filter.pcm);
+                assert!(result == reference.pcm, "{rate} Hz, chunk {size}");
+            }
+        }
+        for hz in [44100, 48000] {
+            assert_eq!(Config::new(hz, Mono, 64), Config::for_input(hz, Mono, 64));
+        }
+        assert!(Config::for_input(32000, Mono, 64).is_err());
+    }
+
+    #[test]
+    fn downsampling_preserves_passband_and_rejects_aliases() {
+        let config = Config::for_input(96000, Mono, 64).unwrap();
+        let amplitude = |hz: f64| {
+            let pcm: Vec<_> = (0..9600)
+                .map(|i| (20000. * (2. * PI * hz * i as f64 / 96000.).sin()) as i16)
+                .collect();
+            let mut filter = Downsampler::new(config).unwrap();
+            filter.convert(&pcm, true);
+            let center = &filter.pcm[48..4752];
+            (center.iter().map(|x| x * x).sum::<f32>() * 2. / center.len() as f32).sqrt()
+        };
+        assert!((amplitude(1000.) - 20000.).abs() < 20.);
+        assert!(amplitude(36000.) < 20.);
+    }
+}

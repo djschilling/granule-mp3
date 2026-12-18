@@ -45,11 +45,16 @@ impl Filterbank {
     }
 
     /// Consume exactly one granule of signed PCM at the output sample rate.
+    #[cfg(any(test, feature = "unstable-internals"))]
     pub fn analyze(&mut self, pcm: &[i16; 576]) -> Subbands {
+        self.analyze_pcm(pcm)
+    }
+
+    pub(super) fn analyze_pcm<T: Copy + Into<f32>>(&mut self, pcm: &[T; 576]) -> Subbands {
         let mut input = [0.0; DELAY + 576];
         input[..DELAY].copy_from_slice(&self.history);
         for (dst, &x) in input[DELAY..].iter_mut().zip(pcm) {
-            *dst = f32::from(x) * self.gain;
+            *dst = x.into() * self.gain;
         }
         self.history.copy_from_slice(&input[576..]);
         std::array::from_fn(|slot| {

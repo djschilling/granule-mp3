@@ -28,7 +28,7 @@ if (getenv("TRACE_QUANT") && st->nout + st->count < atoi(getenv("TRACE_QUANT")))
         if (!u || !tmp) abort();
         *u = *src;
         gr_info gi = f->tt[grq][chq];
-        fprintf(stderr, "U %d %d\n", gi.granule.block_type, u->nb);
+        fprintf(stderr, "U %d %d %u\n", gi.granule.block_type, u->nb, u->hyst_mask);
         for (int b = 0; b < u->nb; b++) {
             fprintf(stderr, "B %d %.9g %.9g %.9g %.9g", gi.granule.width[b],
                     u->xmin[b], u->wxa[b], u->kn[b], u->env_beta[b]);
@@ -51,7 +51,7 @@ if (getenv("TRACE_QUANT") && st->nout + st->count < atoi(getenv("TRACE_QUANT")))
         if (getenv("TRACE_BITSTREAM")) {
             float d = choice.D;
             int bits = fq_rdoq(gfc, &st->p, &gi, u, &choice, f->xrpow[grq][chq],
-                               lambda, 1.0f, &d, 0, NULL, NULL, NULL, NULL);
+                               lambda, 1.0f, &d, NULL, NULL, NULL, NULL);
             fprintf(stderr, "R %d %.9g", bits, d);
             for (int i = 0; i < 576; i++) fprintf(stderr, " %d",
                     gi.granule.xr[i] < 0 ? -gi.quant.l3_enc[i] : gi.quant.l3_enc[i]);

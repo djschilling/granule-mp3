@@ -161,45 +161,17 @@ impl Totals {
     }
 }
 
-pub(super) struct Preview {
-    prices: Prices,
-    rows: Vec<Totals>,
-}
-
-impl Preview {
-    pub fn new(units: &[UnitTable], center: f64, cap: f32) -> Self {
-        let prices = Prices::new(center, cap);
-        let mut rows = Vec::with_capacity(units.iter().map(|u| u.bands.len()).sum());
-        for t in units.iter().flat_map(|u| &u.bands) {
-            rows.push(prices.band(t));
-        }
-        Self { prices, rows }
-    }
-
-    // Correct only the rows whose penalty depends on the emitted frame.
-    pub fn update(&mut self, units: &[UnitTable], u: usize, b: usize) {
-        let offset: usize = units[..u].iter().map(|v| v.bands.len()).sum();
-        self.rows[offset + b] = self.prices.band(&units[u].bands[b]);
-    }
-
-    // Never combine partial sums. The f32 distortion must be accumulated
-    // in the exact same order as in estimates, including the corrected rows.
-    pub fn sum(&self) -> Totals {
-        let mut total = Totals::default();
-        for row in &self.rows {
-            total.add(row);
-        }
-        total
-    }
-}
-
-fn estimates(units: &[UnitTable], scale: Calibration, cap: f32) -> [Result<Point, Error>; LANES] {
-    let prices = Prices::new(scale.center, cap);
+pub(super) fn totals(units: &[UnitTable], center: f64, cap: f32) -> Totals {
+    let prices = Prices::new(center, cap);
     let mut total = Totals::default();
     for t in units.iter().flat_map(|u| &u.bands) {
         total.add(&prices.band(t));
     }
-    total.points(scale)
+    total
+}
+
+fn estimates(units: &[UnitTable], scale: Calibration, cap: f32) -> [Result<Point, Error>; LANES] {
+    totals(units, scale.center, cap).points(scale)
 }
 
 fn point(bits: usize, distortion: f32, scale: Calibration, round: bool) -> Result<Point, Error> {

@@ -20,13 +20,14 @@ Granule encodes WAV or raw PCM to constant-bitrate MP3.
 Usage: granule [OPTIONS] INPUT OUTPUT
 
 Use - for standard input or output. Existing files are never overwritten.
-WAV input must be 16-bit integer PCM, mono or stereo, at 44100 or 48000 Hz.
+WAV input must be 16-bit integer PCM, mono or stereo, at 44100 Hz or higher.
+Higher rates are downsampled to 44100 or 48000 Hz.
 
 Options:
   -b, --bitrate KBPS   Total bitrate in kbit/s [default: 96]
       --serial         Use one thread instead of four
       --raw            Read interleaved signed 16-bit little-endian PCM
-      --rate HZ        Raw input sample rate (44100 or 48000)
+      --rate HZ        Raw input sample rate (at least 44100)
       --channels N     Raw input channel count (1 or 2)
   -h, --help           Show this help
   -V, --version        Show the version
@@ -138,7 +139,7 @@ fn run() -> Result<()> {
             (hz, ch, Some(len))
         }
     };
-    let config = Config::new(hz, ch, opts.bitrate)?;
+    let config = Config::for_input(hz, ch, opts.bitrate)?;
     if len.is_none() && input.fill_buf()?.is_empty() {
         return Err("empty PCM input".into());
     }

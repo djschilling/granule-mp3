@@ -51,7 +51,8 @@ impl std::error::Error for EncodeError {
 }
 
 struct Pending {
-    prepared: stereo::Frame,
+    mode: stereo::Mode,
+    steady: [u32; 4],
     frame: quantize::Frame,
 }
 
@@ -79,6 +80,7 @@ struct Pipeline {
     solver: Solver,
     buffers: quantize::Buffers,
     last_price: f64,
+    feedback: quantize::Feedback,
 }
 
 impl Encoder {
@@ -120,9 +122,6 @@ impl Encoder {
         )
         .map_err(EncodeError::Quantization)?;
         if let Some(mut done) = pipeline.process(prepared, frame)? {
-            stereo
-                .observe(&done.pending.prepared, &done.q)
-                .map_err(EncodeError::Quantization)?;
             pipeline.buffers = done.pending.frame.recycle();
             done.write(writer, out)?;
         }
@@ -198,12 +197,7 @@ impl Done {
     fn write(self, writer: &mut bitstream::Writer, out: &mut Vec<u8>) -> Result<(), EncodeError> {
         out.extend(
             writer
-                .write_with_layouts(
-                    self.pending.prepared.mode,
-                    &self.q,
-                    false,
-                    Some(&self.layouts),
-                )
+                .write_with_layouts(self.pending.mode, &self.q, false, Some(&self.layouts))
                 .map_err(EncodeError::Bitstream)?,
         );
         Ok(())
@@ -227,6 +221,7 @@ impl Pipeline {
             solver: Solver::default(),
             buffers: quantize::Buffers::default(),
             last_price: 0.,
+            feedback: quantize::Feedback::default(),
         }
     }
     fn process(
@@ -245,7 +240,11 @@ impl Pipeline {
             .commit(budget.main_bits, false)
             .expect("a frame always fits its own slots");
         self.count += 1;
-        self.queue.push_back(Pending { prepared, frame });
+        self.queue.push_back(Pending {
+            mode: prepared.mode,
+            steady: prepared.steady,
+            frame,
+        });
     }
 
     fn emit_ready(&mut self) -> Result<Option<Done>, EncodeError> {
@@ -269,11 +268,14 @@ impl Pipeline {
             )
             .map_err(EncodeError::Planning)?;
         let oldest = &mut self.queue[0];
+        // Preview curves are sampled without feedback. Both granules use
+        // the last written granule, including when draining the lookahead.
+        self.feedback.apply(&mut oldest.frame, oldest.steady);
         let (q, layouts) = self
             .solver
             .quantize_with_layouts(
                 &mut oldest.frame,
-                oldest.prepared.mode,
+                oldest.mode,
                 &plan,
                 reservoir.frame().available_bits,
             )
@@ -284,6 +286,7 @@ impl Pipeline {
             .commit(q.bits, false)
             .map_err(|e| EncodeError::Bitstream(bitstream::Error::Budget(e)))?;
         self.calibration.observe(&oldest.frame, &q);
+        self.feedback.observe(&oldest.frame, &q);
         self.last_price = q.log2_lambda;
         Ok(Done {
             layouts,

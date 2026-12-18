@@ -37,8 +37,18 @@ CASES = [
     ("steely", 48000, 2, (64, 128, 320)),
 ]
 
+# Together with steely at 64 kbit/s in the main set, this exercises
+# both new 48 kHz stereo presets on four clips. Mix at 96 is a control.
+EXTRA_48K = [
+    ("mix48", 48000, 2, (64, 80, 96)),
+    ("guitar", 48000, 2, (64, 80)),
+    ("castanets", 48000, 2, (64, 80)),
+    ("steely", 48000, 2, (80,)),
+]
+
 
 def inputs():
+    OUT.mkdir(exist_ok=True, parents=True)
     SRC.mkdir(exist_ok=True, parents=True)
     for name, digest in TRACKS.items():
         path = SRC / (name + ".wav")
@@ -65,7 +75,7 @@ def inputs():
     for name, hz, channels, rates in CASES:
         if name == "anna":
             pcm = convert(de, hz, 1)
-        elif name == "mix":
+        elif name in ("mix", "mix48"):
             voice = convert(de, hz, 1).astype(float)
             music = convert(SRC / "guitar48_stereo.wav", hz, 2).astype(float)
             n = min(len(voice), len(music))
@@ -270,7 +280,12 @@ if __name__ == "__main__":
                         help="Measure the older native encoder's peak RSS and require identical MP3 bytes.")
     parser.add_argument("--serial", action="store_true",
                         help="Measure the single-threaded Rust encoder in both builds.")
+    parser.add_argument("--extra-48k", action="store_true",
+                        help="Measure the additional stereo cases under target/comparison/extra-48k.")
     args = parser.parse_args()
+    if args.extra_48k:
+        OUT = OUT / "extra-48k"
+        CASES = EXTRA_48K
     if (args.previous or args.previous_native) and args.quality_only:
         parser.error("Comparing executables requires timing runs")
     if not args.quality_only:

@@ -234,6 +234,17 @@ impl<'a> Polish<'a> {
                 let layout = self.layouts[i];
                 let end = t.range().end;
                 let family = class(q);
+                // FLAME first prices an aligned binary edit at the current
+                // split. Only accepted edits may benefit from a new zero run.
+                if t.pos.start >= layout.ends[2]
+                    && family <= 1
+                    && let Some(bits) = layout.tail_bits(&magnitudes, end)
+                    && (bits > limit
+                        || bits + budget.part2 > budget.stereo_limit
+                        || delta + (budget.cost(bits + budget.part2) - cur) >= -1e-6)
+                {
+                    continue;
+                }
                 if end < layout.ends[2] || (end == layout.ends[2] && family > 1) {
                     let margin = if family == class(&u.lines[t.range()]) {
                         1

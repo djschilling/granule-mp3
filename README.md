@@ -11,7 +11,7 @@ Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/
 
 The encoding algorithms and tuning come from two upstream projects.
 
-- **[Marco Arment](https://github.com/marcoarment)** published the source to Forecast's encoder as [FLAME](https://github.com/marcoarment/flame). Granule follows FLAME's podcast presets, perceptual weighting, rate–distortion search and 48-frame lookahead. The [original C implementation](https://github.com/marcoarment/flame/tree/28370fe33d6177208f731a3ef1f290605d117a04) is also the reference for our tests.
+- **[Marco Arment](https://github.com/marcoarment)** published the source to Forecast's encoder as [FLAME](https://github.com/marcoarment/flame). Granule follows FLAME's podcast presets, perceptual weighting, rate–distortion search and 48-frame lookahead. The [original C implementation](https://github.com/marcoarment/flame/tree/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d) is also the reference for our tests.
 - **[LAME](https://lame.sourceforge.io/) and its contributors** built the MP3 encoder that FLAME extends. Granule draws on their filterbank, transforms, psychoacoustic model, Huffman tables and bitstream writer. [NOTICE.md](NOTICE.md) credits the authors of the individual components.
 
 Our thanks also go to [FFmpeg](https://ffmpeg.org/) and [mpg123](https://www.mpg123.de/) for the decoders we test against, and to [ViSQOL](https://github.com/google/visqol) and its [Python port](https://github.com/talker93/visqol-python) for the audio quality tests.
@@ -69,11 +69,11 @@ Pass complete left/right pairs for stereo. Keep one encoder per recording and al
 
 | Property | Supported values |
 |---|---|
-| Input | Signed 16-bit PCM, 44.1 or 48 kHz, mono or interleaved stereo |
-| Output | MPEG-1 Layer III, constant bitrate, 32–160 kbit/s mono or 32–320 kbit/s stereo |
+| Input | Signed 16-bit PCM at 44.1 kHz or higher, mono or interleaved stereo |
+| Output | MPEG-1 Layer III at 44.1 or 48 kHz, constant bitrate, 32–160 kbit/s mono or 32–320 kbit/s stereo |
 | Latency | 48 frames of lookahead, about 1.25 s at 44.1 kHz, plus processing and reservoir delay |
 
-Use an external converter for other sample rates or bit depths. The encoder currently writes audio frames only. It has no VBR, ID3 tags, gapless metadata or MP3 decoder.
+The CLI downsamples higher rates automatically. In Rust, use `Config::for_input` for the same behavior. See the [usage guide](docs/usage.md) for rate selection. The encoder currently writes audio frames only. It has no VBR, ID3 tags, gapless metadata or MP3 decoder.
 
 ## Performance and development
 
@@ -81,11 +81,11 @@ The table sums the median encoding times for 13 in-memory cases on an Apple M5 P
 
 | Encoder | Total time | Relative throughput |
 |---|---:|---:|
-| FLAME (C, one thread) | 925.4 ms | 1.00× |
-| Granule (Rust, one thread) | 903.8 ms | 1.02× |
-| Granule (Rust, four threads) | 454.8 ms | 2.03× |
+| FLAME (C, one thread) | 947.9 ms | 1.00× |
+| Granule (Rust, one thread) | 935.0 ms | 1.01× |
+| Granule (Rust, four threads) | 469.2 ms | 2.02× |
 
-Results depend on the input, hardware and build flags. The [benchmark report](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/README.md) also compares per-case speed ratios, CPU use and audio quality.
+Results depend on the input, hardware and build flags. The [benchmark report](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/flame-1a4f065/README.md) includes the individual timings and audio quality measurements.
 
 To run the native tests and open the API documentation, clone the repository and run
 

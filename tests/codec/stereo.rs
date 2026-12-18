@@ -108,7 +108,6 @@ fn rejected_layout_preserves_smoothing_and_history() {
     invalid.granules[1].channels[0].bands.pop();
     invalid.granules[0].stereo.as_mut().unwrap().side_fraction = 0.;
     assert!(matches!(proc.prepare(invalid), Err(Error::Layout)));
-    assert_eq!(proc.observe_bands(&[None]), Err(Error::Layout));
     let expected = Processor::new(cfg).prepare(input.clone()).unwrap();
     assert_eq!(
         proc.prepare(input).unwrap().side_fraction,
@@ -126,15 +125,15 @@ fn feedback_changes_only_stable_audible_high_bands() {
     input.granules = [g.clone(), g];
     let mut proc = Processor::new(config);
     let baseline = proc.prepare(input.clone()).unwrap();
-    proc.observe_bands(&[Some([true; 22])]).unwrap();
-    let coded = proc.prepare(input.clone()).unwrap();
-    proc.observe_bands(&[Some([false; 22])]).unwrap();
-    let empty = proc.prepare(input).unwrap();
-    let cost = |frame: &crate::stereo::Frame, b: usize| frame.units[0].bands[b].hole_cost;
-    assert_eq!(cost(&coded, 0), cost(&empty, 0));
-    assert!(cost(&coded, 14) > cost(&baseline, 14));
-    assert!(cost(&empty, 14) < cost(&baseline, 14));
-    assert_eq!(cost(&coded, 21), 0.);
+    let next = proc.prepare(input).unwrap();
+    assert_eq!(baseline.steady[0], 0);
+    assert_ne!(baseline.steady[1] & (1 << 14), 0);
+    assert_eq!(next.steady[0], baseline.steady[1]);
+    assert_eq!(next.steady[0] & 1, 0);
+    assert_eq!(
+        next.units[0].bands[14].hole_cost,
+        baseline.units[0].bands[14].hole_cost
+    );
 }
 
 #[test]
@@ -145,6 +144,7 @@ fn native_pcm_to_mp3_with_committed_feedback() {
         let mut writer = Writer::new(cfg);
         let mut mp3 = Vec::new();
         let mut calibration = Calibration::default();
+        let mut feedback = quantize::Feedback::default();
         let mut last_price = 0.;
         let input = signal(cfg);
         let count = input.len();
@@ -152,15 +152,17 @@ fn native_pcm_to_mp3_with_committed_feedback() {
             let reservoir = writer.reservoir();
             let frame = processor.prepare(analysis).unwrap();
             let budget = reservoir.frame();
-            let rd = quantize::Frame::analyze(cfg, index as u64, budget, calibration, &frame.units)
-                .unwrap();
+            let mut rd =
+                quantize::Frame::analyze(cfg, index as u64, budget, calibration, &frame.units)
+                    .unwrap();
             let plan = reservoir
                 .plan(std::slice::from_ref(rd.curve()), last_price, None)
                 .unwrap();
+            feedback.apply(&mut rd, frame.steady);
             let result = rd.quantize(&plan, budget.available_bits).unwrap();
             assert!(result.bits > 0 && result.bits <= budget.available_bits);
             mp3.extend(writer.write_frame(frame.mode, &result, false).unwrap());
-            processor.observe(&frame, &result).unwrap();
+            feedback.observe(&rd, &result);
             calibration.center = rd.next_center();
             calibration.observe(&rd, &result);
             last_price = result.log2_lambda;

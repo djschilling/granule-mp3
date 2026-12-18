@@ -10,9 +10,9 @@ use std::{ffi::c_void, fmt, ptr::NonNull, sync::Mutex};
 // Lock individual calls so that multiple encoders can coexist on one thread.
 static LIBRARY: Mutex<()> = Mutex::new(());
 const CHUNK: usize = 4096; // PCM samples per channel
-// Space for 48 pending frames (at most 1045 bytes each), plus normal LAME
-// buffering. The upstream 7200-byte flush recommendation is insufficient.
-const CAPACITY: usize = 64 * 1024;
+// LAME_FLAME_FLUSH_BUFFER_SIZE includes the normal flush buffer plus one
+// maximum-size frame per lookahead slot (320 kbit/s at 32 kHz).
+const CAPACITY: usize = 7200 + granule_mp3::DEFAULT_LOOKAHEAD * 1441;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
@@ -58,7 +58,10 @@ impl Encoder {
             scratch: vec![0; CAPACITY],
         };
         let g = handle.as_ptr();
-        let hz = config.sample_rate() as i32;
+        let hz = i32::try_from(config.input_sample_rate()).map_err(|_| Error::Library {
+            operation: "input rate",
+            code: -1,
+        })?;
         let mode = match config.channels() {
             Channels::Mono => 3,
             Channels::Stereo => 1, // JOINT_STEREO
@@ -68,7 +71,10 @@ impl Encoder {
         // NUL-terminated. On any failure the guard drops before the encoder.
         unsafe {
             check("input rate", ffi::lame_set_in_samplerate(g, hz))?;
-            check("output rate", ffi::lame_set_out_samplerate(g, hz))?;
+            // Let the upstream preset choose the target for high-rate PCM.
+            if config.sample_rate() == config.input_sample_rate() {
+                check("output rate", ffi::lame_set_out_samplerate(g, hz))?;
+            }
             check(
                 "channels",
                 ffi::lame_set_num_channels(g, config.channels().count() as i32),

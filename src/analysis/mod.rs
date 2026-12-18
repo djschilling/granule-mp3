@@ -11,7 +11,9 @@ pub use crate::quantize::Block;
 pub use filterbank::{Filterbank, Subbands};
 pub use mdct::Mdct;
 
-use crate::{Config, SAMPLES_PER_FRAME};
+use crate::Config;
+#[cfg(any(test, feature = "unstable-internals"))]
+use crate::SAMPLES_PER_FRAME;
 use std::fmt;
 
 /// One granule of one channel, before joint stereo and psychoacoustic masking.
@@ -70,6 +72,7 @@ impl std::error::Error for IncompletePair {}
 /// zero-based. Each frame yields two granules in granule-major order.
 pub struct Analysis {
     channels: Vec<(Filterbank, Mdct)>,
+    #[cfg(any(test, feature = "unstable-internals"))]
     pending: Vec<i16>,
     granule: usize,
 }
@@ -80,6 +83,7 @@ impl Analysis {
         let n = config.channels().count();
         Self {
             channels: vec![(Filterbank::new(config), Mdct::new(config)); n],
+            #[cfg(any(test, feature = "unstable-internals"))]
             pending: Vec::with_capacity(n * SAMPLES_PER_FRAME),
             granule: 0,
         }
@@ -87,6 +91,7 @@ impl Analysis {
 
     /// Analyze complete frames, keeping a partial frame for the next call.
     /// Invalid input leaves all delay lines and pending samples unchanged.
+    #[cfg(any(test, feature = "unstable-internals"))]
     pub fn push(
         &mut self,
         mut pcm: &[i16],
@@ -124,17 +129,29 @@ impl Analysis {
         output
     }
 
+    #[cfg(any(test, feature = "unstable-internals"))]
     fn emit(&mut self, select: &mut impl FnMut(usize, usize) -> Block, output: &mut Vec<Spectrum>) {
+        let mut input = std::mem::take(&mut self.pending);
+        self.frame(&input, select, output);
+        input.clear();
+        self.pending = input;
+    }
+
+    pub(crate) fn frame<T: Copy + Into<f32>>(
+        &mut self,
+        pcm: &[T],
+        mut select: impl FnMut(usize, usize) -> Block,
+        output: &mut Vec<Spectrum>,
+    ) {
         let n = self.channels.len();
-        for input in self.pending.chunks_exact(576 * n) {
+        for input in pcm.chunks_exact(576 * n) {
             for (ch, (filter, mdct)) in self.channels.iter_mut().enumerate() {
                 let samples = std::array::from_fn(|i| input[i * n + ch]);
                 let block = select(self.granule, ch);
-                let lines = mdct.transform(filter.analyze(&samples), block);
+                let lines = mdct.transform(filter.analyze_pcm(&samples), block);
                 output.push(Spectrum { block, lines });
             }
             self.granule += 1;
         }
-        self.pending.clear();
     }
 }

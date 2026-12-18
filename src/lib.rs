@@ -46,6 +46,7 @@ mod codec;
 mod encoder;
 mod frame;
 mod math;
+mod resample;
 
 #[cfg(not(feature = "unstable-internals"))]
 use codec::*;
@@ -89,10 +90,11 @@ impl Channels {
     }
 }
 
-/// CBR settings that use FLAME's quantizer without resampling or fallback.
+/// CBR settings for FLAME's MPEG-1 quantizer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
     sample_rate: u32,
+    input_sample_rate: u32,
     channels: Channels,
     kbps: u16,
 }
@@ -100,7 +102,7 @@ pub struct Config {
 /// Invalid input to [Config::new].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConfigError {
-    /// The sample rate is neither 44,100 nor 48,000 Hz.
+    /// Unsupported input or output sample rate.
     SampleRate,
     /// The requested total bitrate is unavailable for this channel count.
     Bitrate,
@@ -109,7 +111,7 @@ pub enum ConfigError {
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::SampleRate => "expected 44100 or 48000 Hz",
+            Self::SampleRate => "expected 44100 or 48000 Hz output and at least 44100 Hz input",
             Self::Bitrate => "expected an MPEG-1 Layer III bitrate up to 160 kbps per channel",
         })
     }
@@ -134,12 +136,39 @@ impl Config {
         }
         Ok(Self {
             sample_rate,
+            input_sample_rate: sample_rate,
             channels,
             kbps,
         })
     }
 
-    /// Input and output sample rate in Hz per channel.
+    /// Select FLAME's output rate for PCM input at 44,100 Hz or above.
+    /// Multiples of 44,100 Hz and rates below 48,000 Hz use 44,100 Hz.
+    /// Other rates use 48,000 Hz. Both encoders downsample automatically.
+    ///
+    /// # Errors
+    /// Returns [ConfigError::SampleRate] for input below 44,100 Hz or
+    /// [ConfigError::Bitrate] for an unsupported bitrate.
+    pub fn for_input(hz: u32, channels: Channels, kbps: u16) -> Result<Self, ConfigError> {
+        if hz < 44_100 {
+            return Err(ConfigError::SampleRate);
+        }
+        let output = if hz < 48_000 || hz.is_multiple_of(44_100) {
+            44_100
+        } else {
+            48_000
+        };
+        let mut config = Self::new(output, channels, kbps)?;
+        config.input_sample_rate = hz;
+        Ok(config)
+    }
+
+    /// Input PCM sample rate in Hz per channel.
+    pub const fn input_sample_rate(self) -> u32 {
+        self.input_sample_rate
+    }
+
+    /// Encoded MP3 sample rate in Hz per channel.
     pub const fn sample_rate(self) -> u32 {
         self.sample_rate
     }
@@ -152,12 +181,8 @@ impl Config {
         self.kbps
     }
 
-    pub(crate) fn stereo_air(self) -> bool {
-        self.channels == Channels::Stereo && matches!(self.kbps, 64 | 80)
-    }
-
     pub(crate) fn high_profile(self) -> bool {
-        self.sample_rate == 44100 && self.stereo_air()
+        self.channels == Channels::Stereo && matches!(self.kbps, 64 | 80)
     }
 
     /// Size in bytes, excluding the optional single padding slot.

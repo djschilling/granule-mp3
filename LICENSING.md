@@ -1,6 +1,6 @@
 # Licensing Granule
 
-Granule is an independent Rust port of [FLAME](https://github.com/marcoarment/flame/tree/28370fe33d6177208f731a3ef1f290605d117a04), which builds on [LAME](https://lame.sourceforge.io/). The project uses the **GNU Library General Public License, version 2 or any later version** ([LGPL-2.0-or-later](https://spdx.org/licenses/LGPL-2.0-or-later.html)). See [COPYING](COPYING) for the license and [NOTICE.md](NOTICE.md) for authors, dates, changes and original notices.
+Granule is an independent Rust port of [FLAME](https://github.com/marcoarment/flame/tree/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d), which builds on [LAME](https://lame.sourceforge.io/). The project uses the **GNU Library General Public License, version 2 or any later version** ([LGPL-2.0-or-later](https://spdx.org/licenses/LGPL-2.0-or-later.html)). See [COPYING](COPYING) for the license and [NOTICE.md](NOTICE.md) for authors, dates, changes and original notices.
 
 ## What each build contains
 
@@ -14,7 +14,7 @@ Granule is an independent Rust port of [FLAME](https://github.com/marcoarment/fl
 
 Source files use `SPDX-License-Identifier: LGPL-2.0-or-later`. Both Cargo manifests declare the same license. The default build contains the port even though it has no C dependency.
 
-The [pinned C sources](https://github.com/marcoarment/flame/blob/28370fe33d6177208f731a3ef1f290605d117a04/README.md#license), external analysis tools, downloaded recordings and synthesized audio retain their respective terms. Granule's distribution archives exclude those downloads and external tools.
+The [pinned C sources](https://github.com/marcoarment/flame/blob/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d/README.md#license), external analysis tools, downloaded recordings and synthesized audio retain their respective terms. Granule's distribution archives exclude those downloads and external tools.
 
 ## Redistributing Granule
 
@@ -27,6 +27,6 @@ The following describes the project's approach under version 2. Consult [COPYING
 
 ## Upstream review
 
-The [LAME distribution note](https://github.com/marcoarment/flame/blob/28370fe33d6177208f731a3ef1f290605d117a04/lame/LICENSE) discusses commercial use, credit, linking and returning modifications to LAME. How to return a Rust port remains open. The [original transform notices](NOTICE.md#fft-and-hartley-transform) also describe uncertainty about rights to the historical implementation. Preserving them documents its provenance without settling those questions.
+The [LAME distribution note](https://github.com/marcoarment/flame/blob/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d/lame/LICENSE) discusses commercial use, credit, linking and returning modifications to LAME. How to return a Rust port remains open. The [original transform notices](NOTICE.md#fft-and-hartley-transform) also describe uncertainty about rights to the historical implementation. Preserving them documents its provenance without settling those questions.
 
 See the [source correspondence and review notes](https://github.com/djschilling/granule-mp3/blob/main/docs/upstream.md) and [release checklist](https://github.com/djschilling/granule-mp3/blob/main/docs/releasing.md) before public distribution.

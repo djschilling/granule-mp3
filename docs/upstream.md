@@ -1,6 +1,6 @@
 # Upstream review for Granule
 
-Granule is an independent Rust port of [FLAME at 28370fe](https://github.com/marcoarment/flame/tree/28370fe33d6177208f731a3ef1f290605d117a04). FLAME builds on the LAME encoder. The [notices](../NOTICE.md) identify the contributors, the version and the changes. The port and tests were developed with extensive AI assistance.
+Granule is an independent Rust port of [FLAME at 1a4f065](https://github.com/marcoarment/flame/tree/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d). FLAME builds on the LAME encoder. The [notices](../NOTICE.md) identify the contributors, the version and the changes. The port and tests were developed with extensive AI assistance.
 
 ## Source correspondence
 
@@ -8,6 +8,7 @@ The source archive contains the native implementation and the code used to repro
 
 | Upstream source in libmp3lame | Granule implementation |
 |---|---|
+| lame.c, util.c | [Sample rate selection](../src/lib.rs) and [input resampling](../src/resample.rs) |
 | newmdct.c, encoder.c | [Analysis](../src/analysis/mod.rs), [filterbank](../src/analysis/filterbank.rs) and [MDCT](../src/analysis/mdct.rs) |
 | fft.c, fft_pvt.h | [FFT and Hartley transform](../src/psycho/fft.rs) |
 | psymodel.c, presets.c, util.c, quantize_pvt.c | [Psychoacoustics](../src/psycho/mod.rs) and [hearing thresholds](../src/psycho/hearing.rs) |
@@ -18,10 +19,10 @@ The source archive contains the native implementation and the code used to repro
 
 ## Open questions before public distribution
 
-1. Read the [LAME distribution note](https://github.com/marcoarment/flame/blob/28370fe33d6177208f731a3ef1f290605d117a04/lame/LICENSE) alongside [COPYING](../COPYING). LAME asks for changes back under the LGPL. Its [patch tracker](https://sourceforge.net/p/lame/patches/) is one possible channel for applicable C patches. Confirm how to handle a separate Rust port. Record what was actually shared and when.
-2. The full notices from [fft.c](https://github.com/marcoarment/flame/blob/28370fe33d6177208f731a3ef1f290605d117a04/lame/libmp3lame/fft.c#L1-L39) and [fft_pvt.h](https://github.com/marcoarment/flame/blob/28370fe33d6177208f731a3ef1f290605d117a04/lame/libmp3lame/fft_pvt.h#L1-L7) appear in [the Rust source](../src/psycho/fft.rs) and [NOTICE.md](../NOTICE.md#fft-and-hartley-transform). A [LAME maintainer acknowledged the uncertainty in November 2026](https://sourceforge.net/p/lame/mailman/message/59436779/). Check for updates and obtain qualified review if the rights remain unclear.
+1. Read the [LAME distribution note](https://github.com/marcoarment/flame/blob/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d/lame/LICENSE) alongside [COPYING](../COPYING). LAME asks for changes back under the LGPL. Its [patch tracker](https://sourceforge.net/p/lame/patches/) is one possible channel for applicable C patches. Confirm how to handle a separate Rust port. Record what was actually shared and when.
+2. The full notices from [fft.c](https://github.com/marcoarment/flame/blob/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d/lame/libmp3lame/fft.c#L1-L39) and [fft_pvt.h](https://github.com/marcoarment/flame/blob/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d/lame/libmp3lame/fft_pvt.h#L1-L7) appear in [the Rust source](../src/psycho/fft.rs) and [NOTICE.md](../NOTICE.md#fft-and-hartley-transform). A [LAME maintainer acknowledged the uncertainty in November 2026](https://sourceforge.net/p/lame/mailman/message/59436779/). Check for updates and obtain qualified review if the rights remain unclear.
 3. Once sharing is approved, provide the exact source revision and archive, checksums, license, attribution, this correspondence table and comparison instructions. Record the date, revision and any public upstream discussion in the release notes. Do not include private correspondence without permission.
 
 ## GitHub license display
 
-The [FLAME grant](https://github.com/marcoarment/flame/blob/28370fe33d6177208f731a3ef1f290605d117a04/README.md#license) and both Cargo manifests use [LGPL-2.0-or-later](https://spdx.org/licenses/LGPL-2.0-or-later.html). Keep the upstream license text intact. GitHub may show “Other” while support for LGPL 2.0 is [under discussion](https://github.com/github/choosealicense.com/issues/946). The README badge states the project's declared license independently of automatic detection.
+The [FLAME grant](https://github.com/marcoarment/flame/blob/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d/README.md#license) and both Cargo manifests use [LGPL-2.0-or-later](https://spdx.org/licenses/LGPL-2.0-or-later.html). Keep the upstream license text intact. GitHub may show “Other” while support for LGPL 2.0 is [under discussion](https://github.com/github/choosealicense.com/issues/946). The README badge states the project's declared license independently of automatic detection.

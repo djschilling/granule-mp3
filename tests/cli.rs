@@ -187,3 +187,49 @@ fn license_includes_the_original_transform_notices() {
         assert!(text.contains(&fft[start..end]));
     }
 }
+
+#[test]
+fn high_rate_wav_and_raw_pipes_match_streaming_library() {
+    for rate in [46000u32, 88200, 96000, 192000] {
+        let config = Config::for_input(rate, Channels::Stereo, 96).unwrap();
+        let pcm: Vec<_> = (0..rate / 2).map(|i| (i * 997) as i16).collect();
+        let bytes: Vec<_> = pcm.iter().flat_map(|x| x.to_le_bytes()).collect();
+        let mut file = wav(&bytes);
+        file[24..28].copy_from_slice(&rate.to_le_bytes());
+        file[28..32].copy_from_slice(&(rate * 4).to_le_bytes());
+        let mut encoder = Encoder::new(config);
+        let mut expected = Vec::new();
+        for chunk in pcm.chunks(74) {
+            encoder.push(chunk, &mut expected).unwrap();
+        }
+        encoder.finish(&mut expected).unwrap();
+        let frames = granule_mp3::inspect(config, &expected).unwrap().frames;
+        assert_eq!(
+            frames,
+            (config.sample_rate() as usize / 4).div_ceil(1152) + 1
+        );
+        for output in [
+            pipe(&["-", "-"], &file),
+            pipe(
+                &[
+                    "--serial",
+                    "--raw",
+                    "--rate",
+                    &rate.to_string(),
+                    "--channels",
+                    "2",
+                    "-",
+                    "-",
+                ],
+                &bytes,
+            ),
+        ] {
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(output.stdout == expected, "{rate} Hz");
+        }
+    }
+}

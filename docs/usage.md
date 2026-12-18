@@ -11,10 +11,12 @@ Use `cargo run --release --locked --` in place of `granule` to try the CLI witho
 
 - `-b` or `--bitrate` sets the total bitrate in kbit/s. The default is 96. Supported values are 32, 40, 48, 56, 64, 80, 96, 112, 128 and 160. Stereo also accepts 192, 224, 256 and 320.
 - WAV input must be little-endian RIFF/WAVE with a PCM format tag of 1, 16 bits per sample and a known data size. The first `data` chunk after `fmt ` supplies the audio. Metadata is skipped. Use a converter for float, extensible WAV, RF64 or files with multiple audio streams.
-- Raw input requires `--rate 44100` or `--rate 48000` and `--channels 1` or `--channels 2`. Supply signed 16-bit little-endian samples. Stereo order is left, right, left, right.
+- Raw input requires `--rate HZ` and `--channels 1` or `--channels 2`. Supply signed 16-bit little-endian samples. Stereo order is left, right, left, right.
 - The CLI reads and writes in blocks. It reports errors on stderr and exits with a nonzero status. It refuses to overwrite files and attempts to remove a newly created file on failure. Discard any partial bytes already sent to a pipe. Shell redirection can itself overwrite a file.
 
-To convert another format or sample rate, let FFmpeg send raw PCM to the encoder. This avoids having to know the WAV length before the pipe starts.
+The CLI and `Config::for_input(hz, channels, kbps)` accept input from 44,100 Hz upwards. They preserve 44.1 and 48 kHz. Multiples of 44.1 kHz such as 88.2 and 176.4 kHz go to 44.1 kHz. Rates between 44.1 and 48 kHz also go to 44.1 kHz. All remaining higher rates go to 48 kHz, including 96 and 192 kHz. The stream uses a Blackman-windowed sinc filter with 16 samples of lookahead per channel. Call `input_sample_rate()` for the input rate and `sample_rate()` for the MP3 rate. Use `Config::new` to require matching rates.
+
+To convert another format or a lower sample rate, let FFmpeg send raw PCM to the encoder. This avoids having to know the WAV length before the pipe starts.
 
 ```sh
 ffmpeg -v error -i interview.flac -ar 44100 -ac 2 -f s16le - |
@@ -50,6 +52,6 @@ The public API includes `Config`, `Channels`, `Encoder`, `ParallelEncoder`, `ins
 
 Both methods append complete MP3 frames. The first calls can produce zero bytes. Keep any unmatched stereo sample for the next input block. `EncodeError::IncompletePair` rejects the entire block without consuming it. After other encoding errors discard the stream. `finish` consumes the encoder, drains worker threads and flushes the reservoir.
 
-Each frame represents 1,152 samples per channel. The 48-frame lookahead spans 55,296 samples per channel. Parallel mode buffers up to four additional frames, about 105 ms at 44.1 kHz or 96 ms at 48 kHz. Analysis and the bit reservoir can delay physical output further. The encoder pads the last partial frame and emits one delay frame. Players may expose leading or trailing padding.
+Each frame represents 1,152 samples per channel at the MP3 rate. The 48-frame lookahead spans 55,296 samples per channel. Parallel mode buffers up to four additional frames, about 105 ms at 44.1 kHz or 96 ms at 48 kHz. Analysis and the bit reservoir can delay physical output further. The encoder pads the last partial frame and emits one delay frame. Players may expose leading or trailing padding.
 
 Use `granule_mp3::inspect(config, &mp3)` on a complete tag-free recording to check boundaries, headers and reservoir offsets. For an audio check, decode with an independent tool such as FFmpeg or mpg123.

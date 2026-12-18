@@ -8,7 +8,7 @@ mod weights;
 use crate::{
     Channels, Config,
     psycho::{self, Hearing, Profile},
-    quantize::{Block, Error, QuantizedFrame, Unit},
+    quantize::{Block, Error, Unit},
 };
 use weights::Weights;
 
@@ -36,21 +36,17 @@ pub struct Frame {
     pub side_fraction: f32,
     /// Two granules in time order, each with one or two channels.
     pub units: Vec<Unit>,
+    /// Steady high bands eligible for feedback when each unit is written.
+    pub steady: [u32; 4],
 }
 
-/// One instance per stream. Prepare in input order and report feedback
-/// in output order when the quantizer commits an older frame.
+/// Prepare frames in input order, independently of the output queue.
 pub struct Processor {
     profile: Profile,
     hearing: Hearing,
     weights: Weights,
     side_fraction: Option<f32>,
 }
-
-// Bands whose hole penalty depends on the most recent committed
-// frame. Analysis can prepare the other coefficients ahead of feedback.
-pub(crate) type Deferred = Vec<(usize, usize, f32)>;
-pub(crate) type Coded = [[bool; 22]; 2];
 
 impl Processor {
     /// Initialize stereo decisions and band weights for a new recording.
@@ -72,27 +68,16 @@ impl Processor {
         if frame.config != config || !frame.granules.iter().all(|g| valid(config, g)) {
             return Err(Error::Layout);
         }
-        self.prepare_inner(frame, None, false)
+        self.prepare_inner(frame, false)
     }
 
     pub(crate) fn prepare_stream(&mut self, frame: psycho::Frame) -> Result<Frame, Error> {
-        self.prepare_inner(frame, None, true)
-    }
-
-    pub(crate) fn prepare_ahead(
-        &mut self,
-        frame: psycho::Frame,
-        feedback: bool,
-    ) -> Result<(Frame, Deferred), Error> {
-        let mut pending = Vec::new();
-        let prepared = self.prepare_inner(frame, feedback.then_some(&mut pending), true)?;
-        Ok((prepared, pending))
+        self.prepare_inner(frame, true)
     }
 
     fn prepare_inner(
         &mut self,
         frame: psycho::Frame,
-        mut pending: Option<&mut Deferred>,
         deferred_thresholds: bool,
     ) -> Result<Frame, Error> {
         let config = self.profile.config;
@@ -103,6 +88,7 @@ impl Processor {
         self.side_fraction = Some(side_fraction);
         self.hearing.adjust = frame.ath_adjust;
         let mut units = Vec::with_capacity(2 * config.channels().count());
+        let mut steady = [0; 4];
         for mut g in frame.granules {
             if mode == Mode::MidSide {
                 let [mid, side] = g.channels.as_mut_slice() else {
@@ -142,7 +128,7 @@ impl Processor {
                     mode == Mode::MidSide && ch == 1,
                     side_fraction,
                     mid_energy.as_ref(),
-                    pending.as_deref_mut().map(|list| (units.len(), list)),
+                    &mut steady[units.len()],
                 );
                 mid_energy = energy;
                 units.push(unit);
@@ -155,50 +141,9 @@ impl Processor {
             #[cfg(any(test, feature = "unstable-internals"))]
             side_fraction,
             units,
+            steady,
         })
     }
-
-    /// Call once after committing a quantized frame, not during price trials.
-    /// Only the last granule of the written frame updates the coded-band flags.
-    pub fn observe(&mut self, frame: &Frame, output: &QuantizedFrame) -> Result<(), Error> {
-        let config = self.profile.config;
-        let n = config.channels().count();
-        if frame.units.len() != 2 * n || output.units.len() != 2 * n {
-            return Err(Error::Layout);
-        }
-        let coded = coded_bands(config, frame, output);
-        self.observe_bands(&coded[..n])
-    }
-
-    /// Lower-level feedback for a quantizer that already tracks nonzero
-    /// bands. Supply None for short or inactive channels to retain history.
-    pub fn observe_bands(&mut self, coded: &[Option<[bool; 22]>]) -> Result<(), Error> {
-        if coded.len() != self.profile.config.channels().count() {
-            return Err(Error::Layout);
-        }
-        self.weights.observe(coded);
-        Ok(())
-    }
-}
-
-pub(crate) fn coded_bands(
-    config: Config,
-    frame: &Frame,
-    output: &QuantizedFrame,
-) -> [Option<[bool; 22]>; 2] {
-    let n = config.channels().count();
-    let mut coded = [None; 2];
-    let edges = config.band_edges(Block::Long);
-    for (i, dst) in coded[..n].iter_mut().enumerate() {
-        let unit = &frame.units[n + i];
-        if unit.block != Block::Short && !unit.bands.is_empty() {
-            let lines = &output.units[n + i].lines;
-            *dst = Some(std::array::from_fn(|b| {
-                lines[edges[b]..edges[b + 1]].iter().any(|&v| v != 0)
-            }));
-        }
-    }
-    coded
 }
 
 #[cfg(any(test, feature = "unstable-internals"))]

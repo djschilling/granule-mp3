@@ -321,6 +321,7 @@ fn compare_rdoq(config: Config) -> (usize, usize, usize) {
         l.starts_with("plan ") || l.starts_with("S ") || l.starts_with("W ") || l.starts_with("V ")
     });
     let mut solver = Solver::default();
+    let mut feedback = granule_mp3::quantize::Feedback::default();
     let mut last_price = 0.;
     for index in 0..count {
         let mid_side = fields(lines.find(|s| s.starts_with("T ")).unwrap(), "T")[1] == "2";
@@ -333,7 +334,8 @@ fn compare_rdoq(config: Config) -> (usize, usize, usize) {
         let price = header[6].parse().unwrap();
         let mut units = Vec::new();
         let mut reference = Vec::new();
-        for _ in 0..config.channels().count() * 2 {
+        let mut steady = [0; 4];
+        for mask in &mut steady[..config.channels().count() * 2] {
             let line = lines.next().unwrap();
             if line == "inactive" {
                 units.push(Unit {
@@ -344,6 +346,7 @@ fn compare_rdoq(config: Config) -> (usize, usize, usize) {
                 continue;
             }
             let u = fields(line, "U");
+            *mask = u[2].parse().unwrap();
             let block = [Block::Long, Block::Start, Block::Short, Block::Stop]
                 [u[0].parse::<usize>().unwrap()];
             let bands = (0..u[1].parse::<usize>().unwrap())
@@ -397,6 +400,7 @@ fn compare_rdoq(config: Config) -> (usize, usize, usize) {
                 assert_eq!(x, y.parse::<i16>().unwrap(), "{ctx} RDOQ unit {j} line {k}");
             }
         }
+        feedback.apply(&mut f, steady);
         let q = solver
             .quantize(&mut f, mode, &plan, budget.available_bits)
             .unwrap();
@@ -448,6 +452,7 @@ fn compare_rdoq(config: Config) -> (usize, usize, usize) {
                 );
             }
         }
+        feedback.observe(&f, &q);
         last_price = q.log2_lambda;
         reservoir.commit(q.bits, false).unwrap();
     }
