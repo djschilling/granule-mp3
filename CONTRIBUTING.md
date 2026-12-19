@@ -64,6 +64,8 @@ Run `python3 scripts/check-metadata.py` with FFmpeg, ffprobe and mpg123 installe
 
 The Audio decoders job runs both modes on Linux for pushes and pull requests. Both decoders must accept all 48 profiles. The job also builds the pinned 0.1.0 example with the same compiler and checks that every MP3 is byte-identical. Pass `--baseline PATH` to compare each MP3 with a previous build of the streaming example. See the [benchmark protocol](benchmarks/README.md) for speed, memory and quality measurements and the [release checklist](docs/releasing.md) for distribution.
 
+On x86-64, `cargo test --release --lib cpu::tests` compares the runtime-selected encoder with a portable path forced only on the test thread. Run a standard release build on a host with both AVX2 and FMA to exercise both implementations. Global CPU-specific compiler flags can enable those instructions in the fallback too. Keep feature checks and the single unsafe call in [the dispatcher](src/cpu.rs). The [paired benchmark](benchmarks/x86-dispatch/README.md) also checks the previous build on identical inputs.
+
 ## Browser checks
 
 Follow the [browser build instructions](docs/browser.md) and run `node scripts/check-web.mjs` after building the release CLI. CI runs the WebAssembly module under Node, validates the gapless header against the native CLI and checks the decoded sample count and tone in each channel. It also uploads the tested static directory as `granule-web`. For comparison or JavaScript API changes, run `node scripts/check-listening.mjs`, `./scripts/build-npm.sh` and `node scripts/check-npm.mjs`. Check the browser controls on desktop and mobile, including a complete blind test and cancelling during preparation.

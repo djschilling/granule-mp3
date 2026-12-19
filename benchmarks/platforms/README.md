@@ -1,5 +1,7 @@
 # Granule and FLAME across CPUs
 
+These measurements predate runtime AVX2 and FMA detection. See the [paired comparison](../x86-dispatch/README.md) for the development build.
+
 How much does parallel encoding help on different machines? We ran the same six generated inputs through FLAME in C, Granule on one thread and Granule on four threads. All builds use the same encoder sources as Granule 0.1.0 and the pinned [FLAME revision](https://github.com/marcoarment/flame/commit/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d).
 
 | Host | FLAME (ms) | Rust serial (ms) | Rust parallel (ms) | Parallel throughput vs. FLAME |

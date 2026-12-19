@@ -82,7 +82,7 @@ The CLI downsamples higher rates automatically. In Rust, use `Config::for_input`
 
 ## Performance and development
 
-On x86-64, Granule checks for AVX2 and FMA at runtime. Compatible CPUs run specialized analysis and quantization loops. Other CPUs use the portable implementation. The [dispatcher](https://github.com/djschilling/granule-mp3/blob/main/src/cpu.rs) contains the encoder's only unsafe block, a call following both feature checks. The audio kernels use safe Rust.
+The development build checks for AVX2 and FMA at runtime on x86-64. Compatible CPUs use both for signal analysis, resampling and quantization. Other CPUs use the portable implementation. The [dispatcher](https://github.com/djschilling/granule-mp3/blob/main/src/cpu.rs) contains the encoder's only unsafe block, a call following both feature checks. The audio kernels use safe Rust.
 
 The table sums the median encoding times for 13 in-memory cases on an Apple M5 Pro. Throughput is relative to FLAME for the same workload.
 
@@ -92,7 +92,7 @@ The table sums the median encoding times for 13 in-memory cases on an Apple M5 P
 | Granule (Rust, one thread) | 935.0 ms | 1.01× |
 | Granule (Rust, four threads) | 469.2 ms | 2.02× |
 
-Results depend on the input, hardware and build flags. The [benchmark report](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/flame-1a4f065/README.md) includes individual timings and audio quality measurements. See also the [synthetic benchmarks on Intel, AMD and ARM](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/platforms/README.md).
+Results depend on the input, hardware and build flags. The [benchmark report](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/flame-1a4f065/README.md) includes individual timings and audio quality measurements. The [cross-platform comparison](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/x86-dispatch/README.md) measures the effect of CPU detection against the previous build and FLAME.
 
 To run the native tests and open the API documentation, clone the repository and run
 

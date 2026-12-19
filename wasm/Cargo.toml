@@ -11,5 +11,5 @@ description = "Browser adapter for the serial Granule MP3 encoder"
 [lib]
 crate-type = ["cdylib"]
 
-[dependencies]
+[target.'cfg(target_arch = "wasm32")'.dependencies]
 granule-mp3 = { path = ".." }

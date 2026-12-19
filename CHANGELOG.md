@@ -4,12 +4,11 @@
 
 Unreleased. Includes the browser and npm work originally planned for 0.4.0.
 
-- Automatically use AVX2 and FMA on compatible x86-64 processors for analysis, masking, quantization and rate estimation. Keep the portable implementation for other CPUs.
-
+- Automatically use AVX2 and FMA on compatible x86-64 processors for resampling, analysis, masking, stereo weighting, quantization and rate estimation. Other CPUs keep the portable implementation. See the [benchmark results](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/x86-dispatch/README.md).
 - Compare a local WAV excerpt at 64, 80, 96 and 128 kbit/s plus the selected bitrate in the [browser demo](https://djschilling.github.io/granule-mp3/). Playback shares a clock and matches levels across versions.
 - Choose any two versions for a ten-round ABX blind test. Each round assigns X independently. The score appears after the final answer.
 - Build the `granule-mp3` npm package locally for browsers and Node.js. It includes TypeScript declarations, WebAssembly, streaming MP3 output, cancellation, notices and matching source. No npm release has been published.
-- The Rust encoding algorithm and the native CLI are unchanged.
+- The encoding algorithm, Rust API and CLI options are unchanged.
 
 ## 0.3.0
 

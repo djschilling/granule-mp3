@@ -2,7 +2,7 @@
 
 See the [current comparison with FLAME 1a4f065](flame-1a4f065/README.md) for updated timings, audio quality and reproduction steps. The measurements below use the previous FLAME revision 28370fe. The archived MP3 hashes apply only to that version of the encoder.
 
-The [cross-platform measurements](platforms/README.md) compare both Rust modes with the pinned C reference using six generated inputs. You can repeat them without downloading audio.
+The [runtime CPU detection benchmarks](x86-dispatch/README.md) compare the previous and current Rust builds with the pinned C reference on the same hosts. They use the six generated inputs from the [original cross-platform measurements](platforms/README.md). You can repeat them without downloading audio.
 
 ## Previous development measurements
 
