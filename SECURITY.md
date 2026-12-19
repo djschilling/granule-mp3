@@ -1,6 +1,6 @@
 # Security policy
 
-Granule is experimental. Security fixes land on `main` and are released for the latest published minor version, currently **0.1.x**. Older minor versions have no separate maintenance branches. Use the latest patch release from [crates.io](https://crates.io/crates/granule-mp3) or [GitHub](https://github.com/djschilling/granule-mp3/releases/latest).
+Granule is experimental. Security fixes land on `main` and are released for the latest published minor version, currently **0.3.x**. Older minor versions have no separate maintenance branches. Use the latest patch release from [crates.io](https://crates.io/crates/granule-mp3) or [GitHub](https://github.com/djschilling/granule-mp3/releases/latest).
 
 ## Reporting a vulnerability
 

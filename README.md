@@ -21,9 +21,9 @@ Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/
 | CLI with Cargo | `cargo install granule-mp3 --locked` |
 | Library in a Rust project | `cargo add granule-mp3` |
 
-Homebrew installs a prebuilt 0.1.0 binary on Apple Silicon, Intel Macs and Linux x86-64. On Linux ARM64 it still builds 0.1.0 from source. The [crates.io package](https://crates.io/crates/granule-mp3) requires Rust 1.91 or later.
+[Granule 0.3.0](https://github.com/djschilling/granule-mp3/releases/tag/v0.3.0) includes prebuilt binaries for macOS, Linux and Windows on ARM64 and x86-64. Homebrew downloads the matching binary on macOS and Linux. See the [usage guide](docs/usage.md#install-the-cli) to verify a download or install on Windows.
 
-Prebuilt [Granule 0.1.0 binaries](https://github.com/djschilling/granule-mp3/releases/tag/v0.1.0) are available for Linux x86-64, macOS (Apple Silicon or Intel) and Windows x64. The [usage guide](docs/usage.md#install-the-cli) explains how to verify and run them.
+Building from [crates.io](https://crates.io/crates/granule-mp3) requires Rust 1.91 or later. Upgrading from 0.1.0? See the [migration note](CHANGELOG.md#030) for the new error variant.
 
 ## Encode a recording
 
@@ -37,7 +37,7 @@ The CLI reads the sample rate and channel count from the WAV header. It defaults
 granule --raw --rate 48000 --channels 1 -b 64 - - < voice.pcm > voice.mp3
 ```
 
-**From source** · Build from this checkout with `cargo install --path . --locked` to try 24-bit PCM, 32-bit float, progress reporting and optional metadata. The published 0.1.0 still accepts only 16-bit PCM.
+To add a title and gapless playback information, use the following options. Progress and statistics go to stderr, so you can still pipe the MP3 to another command.
 
 ```sh
 granule --progress --stats --gapless --title "Episode 1" interview.wav episode.mp3
@@ -66,17 +66,17 @@ fn encode(pcm: &[i16]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
 
 Pass complete left/right pairs for stereo. Keep one encoder per recording and always call `finish`. Use `Encoder::new(config)` or the CLI flag `--serial` to run on one thread. Parallel mode uses four threads and produces the same MP3 bytes for the same input and build.
 
-See the [WAV](https://github.com/djschilling/granule-mp3/blob/v0.1.0/examples/encode_wav.rs) and [PCM streaming](https://github.com/djschilling/granule-mp3/blob/v0.1.0/examples/streaming.rs) examples for complete programs.
+See the [WAV](https://github.com/djschilling/granule-mp3/blob/v0.3.0/examples/encode_wav.rs) and [PCM streaming](https://github.com/djschilling/granule-mp3/blob/v0.3.0/examples/streaming.rs) examples for complete programs.
 
 ## Supported audio
 
 | Property | Supported values |
 |---|---|
-| Input | Mono or interleaved stereo at 44.1 kHz or higher. Signed 16-bit PCM, plus 24-bit PCM and 32-bit float on main |
+| Input | Mono or interleaved stereo at 44.1 kHz or higher. Signed 16-bit or 24-bit PCM, or 32-bit float |
 | Output | MPEG-1 Layer III at 44.1 or 48 kHz, constant bitrate, 32–160 kbit/s mono or 32–320 kbit/s stereo |
 | Latency | 48 frames of lookahead, about 1.25 s at 44.1 kHz, plus processing and reservoir delay |
 
-The CLI downsamples higher rates automatically. In Rust, use `Config::for_input` for the same behavior. See the [usage guide](docs/usage.md) for rate selection. The default output contains audio frames only. The development version can add ID3v2.4 text and gapless playback metadata. Granule does not support VBR or MP3 decoding.
+The CLI downsamples higher rates automatically. In Rust, use `Config::for_input` for the same behavior. See the [usage guide](docs/usage.md) for rate selection. The default output contains audio frames only. You can add ID3v2.4 text and gapless playback metadata. Granule does not support VBR or MP3 decoding.
 
 ## Performance and development
 

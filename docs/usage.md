@@ -1,6 +1,6 @@
 # Encoding audio
 
-This guide covers the development version. For the published 0.1.0 CLI, see the [0.1.0 guide](https://github.com/djschilling/granule-mp3/blob/v0.1.0/docs/usage.md). To try the new formats and metadata without replacing an installed CLI, run `cargo build --release --locked` in the checkout and use `target/release/granule`.
+This guide covers Granule 0.3.0. If you still use 0.1.0, see the [previous guide](https://github.com/djschilling/granule-mp3/blob/v0.1.0/docs/usage.md).
 
 The [browser demo](browser.md) offers a local alternative for WAV input with bitrate selection and gapless playback.
 
@@ -15,7 +15,7 @@ brew install djschilling/tap/granule
 granule --version
 ```
 
-For 0.1.0 the tap downloads a checksum-verified binary on macOS (Apple Silicon and Intel) and Linux x86-64. Only Linux ARM64 needs the Rust build dependency. Run `brew upgrade djschilling/tap/granule` to update or `brew uninstall djschilling/tap/granule` to remove it.
+The tap verifies and installs a prebuilt binary on macOS and Linux (ARM64 and x86-64). Run `brew upgrade djschilling/tap/granule` to update or `brew uninstall djschilling/tap/granule` to remove it.
 
 ### Cargo
 
@@ -23,15 +23,17 @@ With Rust 1.91 or later, run `cargo install granule-mp3 --locked` to install the
 
 ### Prebuilt binaries
 
-On Windows x64, use the ZIP while the [WinGet submission](https://github.com/microsoft/winget-pkgs/pull/510879) is under review.
+On Windows x64 or ARM64, use the ZIP while the [WinGet submission](https://github.com/microsoft/winget-pkgs/pull/510879) is under review.
 
 To use a prebuilt binary, download the archive for your system and `SHA256SUMS` from the [GitHub release](https://github.com/djschilling/granule-mp3/releases/latest). The binaries are unsigned. Compare the SHA-256 hash of the archive with the entry for its exact filename before extracting it.
 
 | Platform | Archive suffix | Checksum command |
 |---|---|---|
+| Linux ARM64 | `aarch64-unknown-linux-gnu.tar.gz` | `sha256sum FILE` |
 | Linux x86-64 | `x86_64-unknown-linux-gnu.tar.gz` | `sha256sum FILE` |
 | macOS Apple Silicon | `aarch64-apple-darwin.tar.gz` | `shasum -a 256 FILE` |
 | macOS Intel | `x86_64-apple-darwin.tar.gz` | `shasum -a 256 FILE` |
+| Windows ARM64 | `aarch64-pc-windows-msvc.zip` | `Get-FileHash FILE -Algorithm SHA256` in PowerShell |
 | Windows x64 | `x86_64-pc-windows-msvc.zip` | `Get-FileHash FILE -Algorithm SHA256` in PowerShell |
 
 Replace `FILE` with the downloaded filename. Extract the archive into an empty directory and run `./granule --version` there (`.\granule.exe --version` in PowerShell). Add that directory to your `PATH` to use `granule` from anywhere.
@@ -103,7 +105,7 @@ fn record(blocks: impl IntoIterator<Item = Vec<i16>>, mut out: impl Write)
 }
 ```
 
-In the development build, both encoders also accept `push_i24(&[i32], out)` for sign-extended samples from −8,388,608 through 8,388,607 and `push_f32(&[f32], out)` for normalized floats. You can retry blocks rejected with `EncodeError::InvalidSample` or `EncodeError::IncompletePair` without losing samples. The following example knows the sample count before writing metadata.
+Both encoders also accept `push_i24(&[i32], out)` for sign-extended samples from −8,388,608 through 8,388,607 and `push_f32(&[f32], out)` for normalized floats. You can retry blocks rejected with `EncodeError::InvalidSample` or `EncodeError::IncompletePair` without losing samples. The following example knows the sample count before writing metadata.
 
 ```rust
 use granule_mp3::{Channels, Config, Encoder, metadata::{Tags, gapless_frame}};
@@ -129,7 +131,7 @@ Use `granule_mp3::inspect(config, &mp3)` on a complete tag-free recording to che
 
 ## Run the examples from source
 
-Extract `granule-0.1.0-source.tar.gz` from [the 0.1.0 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.1.0). Run these commands from the directory containing `Cargo.toml` with your own input files. The streaming example expects 48 kHz mono PCM in signed 16-bit little-endian format.
+Extract `granule-0.3.0-source.tar.gz` from [the 0.3.0 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.3.0). Run these commands from the directory containing `Cargo.toml` with your own input files. The streaming example expects 48 kHz mono PCM in signed 16-bit little-endian format.
 
 ```sh
 cargo run --release --locked --example encode_wav -- episode.wav > episode.mp3

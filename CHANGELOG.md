@@ -2,17 +2,24 @@
 
 ## 0.3.0
 
-Unreleased. Includes the work previously staged for 0.1.1 and 0.2.0.
+Released on 2026-12-19 · [CLI and source downloads](https://github.com/djschilling/granule-mp3/releases/tag/v0.3.0) · [crates.io](https://crates.io/crates/granule-mp3/0.3.0) · [API documentation](https://docs.rs/granule-mp3/0.3.0/granule_mp3/)
 
-- Run the serial Rust encoder in WebAssembly. The [browser demo](https://djschilling.github.io/granule-mp3/) reads local WAV files in blocks, lets you compare the original and encoded audio, and saves an MP3. Select a bitrate and toggle gapless playback. Try the synthesized sample without providing a file.
-- Reuse the JavaScript module with a File or Blob. The separate web build needs no C compiler, npm packages or runtime services.
+[Try Granule in your browser](https://djschilling.github.io/granule-mp3/). Compare a local WAV file or the built-in sample with the MP3, adjust the bitrate and download the result. The serial Rust encoder runs locally in WebAssembly. You can also [use the JavaScript module](https://github.com/djschilling/granule-mp3/blob/v0.3.0/docs/browser.md) with a File or Blob.
 
-- Accept signed 24-bit PCM and 32-bit float WAV and raw input. Both Rust encoders add `push_i24` and `push_f32`. Exhaustive matches on `EncodeError` must handle the new retryable `InvalidSample` variant.
-- Add optional CLI progress and encoding statistics on stderr.
-- Add UTF-8 ID3v2.4 text tags and optional gapless playback metadata to the CLI and the Rust library. Default output stays tag-free.
-- Add native ARM64 CLI archives for Linux and Windows alongside the x86-64 builds.
-- Install the matching macOS or Linux release binary with `brew install djschilling/tap/granule`. Homebrew verifies the archive without building Rust locally.
-- Add reproducible cross-platform benchmarks and randomized streaming and input validation tests. The existing 16-bit path is tested against 0.1.0 for byte-identical MP3 output.
+### Changes since 0.1.0
+
+- Encode signed 24-bit PCM and 32-bit float audio from WAV files and raw streams. Both Rust encoders now expose `push_i24` and `push_f32`.
+- Add UTF-8 ID3v2.4 text tags and gapless playback information from the CLI or Rust. Output stays tag-free by default.
+- Use `--progress` and `--stats` to monitor encoding on stderr, including when streaming MP3 data to stdout.
+- Download native ARM64 binaries for Linux and Windows. Homebrew now installs a verified binary on all supported Macs and Linux systems.
+
+For example, run `granule --progress --stats --gapless --title "Episode 1" interview.wav episode.mp3`.
+
+### Upgrading Rust applications
+
+Update the `granule-mp3` dependency to `"0.3"`. Exhaustive matches on `EncodeError` must handle the new `InvalidSample` variant. You can correct the rejected input block and retry it with the same encoder.
+
+The 16-bit encoding path is unchanged. Regression tests compare the default MP3 bytes against 0.1.0 across 48 profiles in both serial and parallel modes. Granule remains an independent Rust port of [Marco Arment's FLAME](https://github.com/marcoarment/flame), built on [LAME](https://lame.sourceforge.io/).
 
 ## 0.1.0
 
