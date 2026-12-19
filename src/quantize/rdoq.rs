@@ -351,7 +351,8 @@ impl Trial<'_> {
 
     // A band boundary can only fall between the two pairs. Combine
     // all changes to one band before scoring its nonlinear distortion.
-    #[inline]
+    #[cfg_attr(not(target_arch = "x86_64"), inline)]
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn flip(&self, i: usize, mask: usize, fill: bool) -> Flip {
         debug_assert_ne!(mask, 0);
         if self.bands[i] == self.bands[i + 3] {
@@ -372,7 +373,8 @@ impl Trial<'_> {
         }
     }
 
-    #[inline]
+    #[cfg_attr(not(target_arch = "x86_64"), inline)]
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn segment<const N: usize>(&self, i: usize, mask: usize, fill: bool) -> (f32, (usize, State)) {
         if mask == 0 {
             return (0., (usize::MAX, State::default()));
@@ -406,6 +408,7 @@ impl Trial<'_> {
         }
     }
 
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn quad(&mut self, i: usize, lens: &[u8], fill: bool) {
         let mut old = pattern(&self.q[i..i + 4]);
         let lambda = self.lambda;
@@ -486,6 +489,7 @@ impl Trial<'_> {
         }
     }
 
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn trim(&mut self, start: usize, end: usize, lens: &[u8]) -> usize {
         if start == end {
             return end;
@@ -644,15 +648,20 @@ fn refine(
         start = end;
     }
     let lens = huffman::book(32 + layout.count1_table).0;
-    for fill in [false, true] {
-        if fill && p.air_target == 0. {
-            continue;
-        }
-        for i in (start..layout.count1_end).step_by(4) {
-            work.quad(i, lens, fill);
-        }
-    }
-    let end = work.trim(start, layout.count1_end, lens);
+    let end = crate::cpu::dispatch(
+        #[inline(always)]
+        || {
+            for fill in [false, true] {
+                if fill && p.air_target == 0. {
+                    continue;
+                }
+                for i in (start..layout.count1_end).step_by(4) {
+                    work.quad(i, lens, fill);
+                }
+            }
+            work.trim(start, layout.count1_end, lens)
+        },
+    );
     // Only a changed spectrum needs a fresh layout. Keep the latest
     // accepted one while trying high-frequency rescue edits.
     let mut next = if q == work.q {

@@ -98,6 +98,22 @@ impl Weights {
 
     pub fn unit(
         &mut self,
+        c: Channel,
+        ch: usize,
+        side: bool,
+        fraction: f32,
+        mid: Option<&[f32; 39]>,
+        steady: &mut u32,
+    ) -> (Unit, Option<[f32; 39]>) {
+        crate::cpu::dispatch(
+            #[inline(always)]
+            || self.unit_inner(c, ch, side, fraction, mid, steady),
+        )
+    }
+
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
+    fn unit_inner(
+        &mut self,
         mut c: Channel,
         ch: usize,
         side: bool,

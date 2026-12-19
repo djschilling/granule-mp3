@@ -284,6 +284,11 @@ fn adjusted(slope: f32, above_floor: f32, floor: f32) -> f32 {
 
 // LAME pecalc_l / pecalc_s. The last, unscaled band is excluded.
 pub(super) fn entropy(masks: &[Mask], block: Block, scale: f32) -> f32 {
+    crate::cpu::dispatch(|| entropy_inner(masks, block, scale))
+}
+
+#[cfg_attr(target_arch = "x86_64", inline(always))]
+fn entropy_inner(masks: &[Mask], block: Block, scale: f32) -> f32 {
     const LONG: [f32; 21] = [
         6.8, 5.8, 5.8, 6.4, 6.5, 9.9, 12.1, 14.4, 15., 18.9, 21.6, 26.9, 34.2, 40.2, 46.8, 56.5,
         60.7, 73.9, 85.7, 93.4, 126.1,

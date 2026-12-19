@@ -348,6 +348,7 @@ impl<'a> Kernel<'a> {
 
     // Filling sparse quads depends on the energy of the entire normal
     // candidate. Only this extra variant needs a materialized band.
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     pub fn filled(&self, q: &[u16], step: f32, trim: bool) -> Score {
         let (quads, rest) = q.as_chunks::<4>();
         let (source, tail) = self.source.as_chunks::<4>();
