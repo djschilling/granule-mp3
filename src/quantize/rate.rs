@@ -17,6 +17,11 @@ pub(super) fn extend(units: &mut [UnitTable], floor: f64, profile: &Profile) -> 
 }
 
 fn proxy(units: &[UnitTable], price: f64) -> (usize, f32) {
+    crate::cpu::dispatch(|| proxy_inner(units, price))
+}
+
+#[cfg_attr(target_arch = "x86_64", inline(always))]
+fn proxy_inner(units: &[UnitTable], price: f64) -> (usize, f32) {
     let mut bits = 0;
     let mut distortion = 0.0;
     let lambda = price.exp2() as f32;

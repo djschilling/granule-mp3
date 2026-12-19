@@ -74,7 +74,8 @@ impl Profile {
     }
 
     // Only the envelope-aware passes need reconstructed amplitude.
-    #[inline]
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
+    #[cfg_attr(not(target_arch = "x86_64"), inline)]
     pub fn measure(&self, m: &Metric, noise: f32, eq: f32, envelope: bool) -> (f32, f32) {
         let effective = if envelope && m.blend != 0.0 {
             let deficit = m.amplitude - eq.sqrt();
@@ -254,12 +255,8 @@ pub(super) struct Table {
 
 // Match the reduction order of the Apple Silicon reference. A one-ulp
 // difference at energy == mask switches the entire hole penalty on or off.
-fn band_energy(spectrum: &[f32]) -> f32 {
-    crate::cpu::dispatch(|| band_energy_inner(spectrum))
-}
-
 #[cfg_attr(target_arch = "x86_64", inline(always))]
-fn band_energy_inner(spectrum: &[f32]) -> f32 {
+fn band_energy(spectrum: &[f32]) -> f32 {
     let (blocks, tail) = spectrum.as_chunks::<16>();
     let mut acc = [0.0; 16];
     for block in blocks {
@@ -385,6 +382,7 @@ impl Table {
         lp.mul_add(b + c.penalty, (lambda - lp).mul_add(b, c.distortion))
     }
 
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     pub fn best(&self, lambda: f32) -> &Candidate {
         let mut best = &self.candidates[0];
         let mut cost = self.cost(best, lambda);
@@ -404,6 +402,16 @@ impl Table {
     }
 
     pub fn prepare(
+        b: &mut Band,
+        pos: Position,
+        p: &Profile,
+        old: Option<&mut Self>,
+    ) -> Result<Self, Error> {
+        crate::cpu::dispatch(|| Self::prepare_inner(b, pos, p, old))
+    }
+
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
+    fn prepare_inner(
         b: &mut Band,
         pos: Position,
         p: &Profile,
@@ -514,9 +522,11 @@ impl Table {
     pub fn precompute(&mut self, p: &Profile, waveform: &mut [f32]) {
         self.build(0., p, Some(waveform), 0);
         if self.metric.blend != 0. {
-            for noise in &mut waveform[1..self.active] {
-                *noise = p.distortion(&self.metric, *noise);
-            }
+            crate::cpu::dispatch(|| {
+                for noise in &mut waveform[1..self.active] {
+                    *noise = p.distortion(&self.metric, *noise);
+                }
+            });
         }
     }
 

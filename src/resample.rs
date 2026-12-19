@@ -82,6 +82,11 @@ impl Downsampler {
             // Complete the last centered windows without extending the signal.
             self.history.resize(self.history.len() + HALF * n, 0.);
         }
+        crate::cpu::dispatch(|| self.filter_ready(n));
+    }
+
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
+    fn filter_ready(&mut self, n: usize) {
         let length = if self.filters.len() == 1 { 33 } else { 32 };
         let rate = u64::from(self.output);
         let ready = (self.history.len() / n).saturating_sub(length - 1);
