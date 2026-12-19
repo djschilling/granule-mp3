@@ -26,7 +26,7 @@
   </header>
   <main>
     <h1>WAV <svg viewBox="0 0 88 60" aria-label="to" role="img"><path d="M6 30h74M56 7l24 23-24 23"/></svg> MP3</h1>
-    <p class="intro">High-quality MP3 encoding, right in your browser.</p>
+    <p class="intro">Encode a WAV, compare bitrates or try a blind listening test.</p>
 
     <section id="panel" aria-label="MP3 encoder">
       <input id="file" type="file" accept=".wav,.wave,audio/wav,audio/x-wav" hidden>
@@ -88,6 +88,7 @@
         <label class="gapless" title="Include delay and padding information for gapless playback">
           <input type="checkbox" role="switch" id="gapless" checked> Gapless
         </label>
+        <button id="compare" title="Compare up to 20 seconds from the playback position" hidden aria-haspopup="dialog">Compare bitrates</button>
         <button id="encode" class="primary" disabled>
           <span>Encode MP3</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
@@ -103,6 +104,52 @@
     <p class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 15v2"/></svg>Your audio stays on this device.</p>
     <noscript>Enable JavaScript and WebAssembly to use the encoder.</noscript>
   </main>
+  <dialog id="listening" aria-labelledby="listen-title">
+    <div class="row">
+      <h2 id="listen-title">Compare bitrates</h2>
+      <button id="close-compare" aria-label="Close comparison" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </button>
+    </div>
+    <p id="clip-info"></p>
+    <p id="preparing" role="status"></p>
+    <progress id="clip-progress" max="1" value="0" aria-label="Preparing comparison"></progress>
+    <div id="listen-ready" hidden>
+      <div id="sources" role="group" aria-label="Listen to a version"></div>
+      <div class="row transport">
+        <button id="toggle-clip" class="dark">Play</button>
+        <input id="clip-seek" type="range" min="0" max="1000" value="0" aria-label="Excerpt position">
+        <span id="clip-time"></span>
+      </div>
+      <div id="setup">
+        <h3>ABX blind test</h3>
+        <p>Pick two versions. Can you tell which one is X in 10 rounds?</p>
+        <div class="pairs">
+          <label>A <select id="ref-a"></select></label>
+          <label>B <select id="ref-b"></select></label>
+          <button id="start-test" class="primary">Start test</button>
+        </div>
+      </div>
+      <div id="testing" hidden>
+        <h3 id="trial" role="status"></h3>
+        <div id="steps" aria-hidden="true"></div>
+        <p>Listen to A, B and X. Which one matches X?</p>
+        <div class="answers">
+          <button id="guess-a">X is A</button>
+          <button id="guess-b">X is B</button>
+          <button id="quit">End test</button>
+        </div>
+      </div>
+      <div id="score" hidden>
+        <h3 id="total" role="status"></h3>
+        <p id="summary"></p>
+        <div class="answers">
+          <button id="again" class="dark">Try again</button>
+          <button id="back">Compare bitrates</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
   <footer>
     <span>Built with Rust and WebAssembly · Based on <a href="https://github.com/marcoarment/flame">FLAME</a> and <a href="https://lame.sourceforge.io/">LAME</a></span>
     <span><a href="source.tar.gz">Source</a> · <a href="NOTICE.md">Credits</a> · <a href="COPYING.txt">LGPL</a></span>

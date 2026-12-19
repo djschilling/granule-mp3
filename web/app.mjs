@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
+import { compare, closeComparison } from './compare.mjs';
+import { clock, size } from './format.mjs';
 import { sample } from './sample.mjs';
 
 const $ = id => document.getElementById(id);
@@ -50,9 +52,7 @@ function drawWaves() {
   }
 }
 
-const size = n => n < 1e6 ? (n / 1000).toFixed(1) + ' KB' : (n / 1e6).toFixed(2) + ' MB';
-const clock = n => Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0');
-let worker, file, seconds, levels, source, output;
+let worker, file, wavInfo, seconds, levels, source, output;
 let busy = false;
 
 function drawSignal() {
@@ -121,6 +121,8 @@ function clearResult() {
 }
 function encoding(active) {
   busy = active;
+  $('compare').hidden = !levels;
+  $('compare').disabled = active;
   $('bitrate').disabled = $('gapless').disabled = active;
   $('encode').disabled = !levels;
   $('encode').querySelector('span').textContent = active ? 'Cancel' : 'Encode MP3';
@@ -128,6 +130,7 @@ function encoding(active) {
   $('progress').hidden = !active;
 }
 function reset() {
+  closeComparison();
   worker?.terminate();
   worker = null;
   audio.pause();
@@ -149,6 +152,7 @@ function fail(message) {
 }
 function ready(data) {
   const { info } = data;
+  wavInfo = info;
   seconds = data.duration;
   levels = data.levels;
   for (const option of $('bitrate').options) option.disabled = info.channels === 1 && option.value > 160;
@@ -210,6 +214,10 @@ $('encode').onclick = () => {
   encoding(true);
   $('status').textContent = 'Encoding MP3';
   worker.postMessage({ kbps: Number($('bitrate').value), gapless: $('gapless').checked });
+};
+$('compare').onclick = () => {
+  audio.pause();
+  compare(file, wavInfo, audio.ended ? 0 : audio.currentTime, Number($('bitrate').value));
 };
 $('browse').onclick = () => $('file').click();
 $('file').onchange = event => {

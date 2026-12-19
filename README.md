@@ -11,7 +11,9 @@ Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/
 
 **Granule was built with extensive AI assistance**, including the port from C, performance optimization, testing and documentation. The project is experimental and its API may change before 1.0.
 
-**[Try Granule in your browser](https://djschilling.github.io/granule-mp3/)** · Encode a WAV file or the built-in sample, compare the original with the MP3 and download the result. WebAssembly runs the encoder on your device. Your audio stays local. [Run the demo yourself](docs/browser.md#run-locally).
+**[Try Granule in your browser](https://djschilling.github.io/granule-mp3/)** · Drop a WAV file or try the built-in sample. Compare bitrates, take a ten-round ABX blind test or download an MP3. WebAssembly runs the encoder on your device. Your audio stays local. [How the listening test works](docs/browser.md#compare-bitrates-and-take-a-blind-test).
+
+**JavaScript and TypeScript** · The [npm package](docs/browser.md#build-the-npm-package) is in development for 0.4.0. Build it locally to encode WAV files in a browser or Node.js. The latest published Rust and CLI release is 0.3.0.
 
 ## Install
 

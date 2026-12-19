@@ -4,6 +4,18 @@
 
 The live demo tracks tested builds of `main` and may include features beyond the latest CLI and library release.
 
+## Compare bitrates and take a blind test
+
+Move the playback slider to a passage you want to hear, then select **Compare bitrates**. The demo encodes a loop of up to 20 seconds at 64, 80, 96 and 128 kbit/s. If you selected another bitrate in the main panel, it joins the comparison. Each button shows the size of that excerpt. Click a version to play it, then switch versions without losing your place. Close the dialog to return to the full recording. Comparisons always use gapless MP3s and leave the export settings and any existing download alone.
+
+1. Choose two different versions as **A** and **B**. Try the original against 64 kbit/s, or compare 64 and 96 kbit/s directly.
+2. Select **Start test**. For each round, **X** is independently assigned to A or B with equal probability. Listen to all three in any order. Replay and seek as often as you like.
+3. Choose **X is A** or **X is B**. After ten answers, the demo shows the number correct. Guessing averages five correct answers. The test measures whether you can tell these versions apart in this excerpt. It cannot establish which one you prefer.
+
+Web Audio decodes each clip at the same playback rate. When decoding leaves extra samples, Granule estimates delay by comparing the signals and uses their common duration. Playback matches root mean square (RMS) levels by attenuation and crossfades over 8 ms. This affects listening only. All references share a playback clock. Browser decoders and audio hardware can differ, so treat this as an informal listening test.
+
+Clips are capped at 16 MiB of source PCM and must last at least 0.25 seconds. Near the end of a recording, the start moves back to allow up to one second of audio. The comparison needs an audible passage and browser support for decoding both formats. Close the dialog to cancel or discard a test. Scores and audio stay in the tab.
+
 ## Run locally
 
 From a repository checkout with Rust 1.91 or later, a POSIX shell and Python 3, run the following commands.
@@ -23,9 +35,33 @@ The directory contains static files, the Rust WebAssembly module, license, attri
 - The demo reads the [same WAV layouts](usage.md#command-line) as the CLI. Use mono or stereo at 44,100 Hz or above. The first audio chunk header must be within the first MiB. The browser's audio player must also support the source format to preview it.
 - Mono supports 32–160 kbit/s and stereo supports 32–320 kbit/s at the listed MPEG rates. Higher input rates are downsampled by Granule. Gapless metadata is on by default in the demo. Turn it off for a tag-free stream. Use the CLI or Rust library for ID3 tags.
 - One worker runs one serial Rust encoder. It reads at most 16,384 sample times per block. The browser retains the compressed result for playback and download. Memory use therefore grows with MP3 size. Use the CLI for long recordings or low-memory devices.
-- The waveform samples peaks in the first input channel. Playback switches use the browser's media controls internally and can have a short seek delay. Use the switch for informal listening comparisons.
+- The waveform samples peaks in the first input channel. Playback switches use the browser's media controls internally and can have a short seek delay. Use **Compare bitrates** for synchronized switching.
 
-## Use the module in another application
+## Build the npm package
+
+The 0.4.0 package is available from this checkout for testing. It has not been published to the npm registry. With the Rust target above, Node.js 22+ and npm installed, run the following in the repository.
+
+```sh
+./scripts/build-npm.sh
+node scripts/check-npm.mjs
+```
+
+Install the generated tarball in a separate project with `npm install /path/to/target/npm/granule-mp3-0.4.0.tgz`. The package includes ESM entry points for Node.js and browsers, TypeScript declarations, the WASM binary, license notices and source. There are no runtime dependencies.
+
+```js
+import { openWav } from 'granule-mp3';
+
+export async function encodeTo(file, writable, signal) {
+  const wav = await openWav(file);
+  for await (const chunk of wav.encodeChunks({ kbps: 96, signal })) {
+    await writable.write(chunk);
+  }
+}
+```
+
+Pass a File or Blob and a writer that accepts Uint8Array blocks. The caller owns the writer and closes it on success or discards partial data on error. Use `encodeWav(file, options)` for a complete Blob. The [package guide](https://github.com/djschilling/granule-mp3/blob/main/npm/README.md) includes a Node.js file pipeline and options for bundlers.
+
+## Use the standalone demo module
 
 Serve `encoder.mjs` and `granule.wasm` together. The following code runs in an ES module beside those files. In a UI, call it in a worker as in [worker.mjs](https://github.com/djschilling/granule-mp3/blob/main/web/worker.mjs) to keep playback and controls responsive.
 
@@ -42,7 +78,7 @@ export async function toMp3(file) {
 }
 ```
 
-`openWav` accepts a File or Blob. It returns `info` (input and output rates, channel count, format, byte offset, data size and stride), `duration` in seconds and `encode`. Each encode returns an MP3 Blob. An optional `onProgress` callback receives fractions from 0 to 1. Await completion before reusing a recording. Terminating the worker cancels encoding. Reuse the compiled module across files, with a fresh instance per recording.
+`openWav` accepts a File or Blob. It returns `info` (input and output rates, channel count, format, byte offset, data size and stride), `duration` in seconds and `encode`. The standalone module takes the compiled module first. The npm wrapper loads it automatically. Each encode returns an MP3 Blob. For streaming output, iterate over `recording.encodeChunks(options)`. An optional `onProgress` callback receives fractions from 0 to 1. Await completion before reusing a recording. Terminating the worker cancels encoding. Reuse the compiled module across files, with a fresh instance per recording.
 
 ## Verify the build
 
@@ -51,9 +87,10 @@ With Node.js 22 or later and FFmpeg on the path, run the following after buildin
 ```sh
 cargo build --release --locked --offline --bin granule
 node scripts/check-web.mjs
+node scripts/check-listening.mjs
 ```
 
-The check covers all 48 output profiles, high-rate 24-bit and float input, gapless trimming and invalid data. Native and WebAssembly builds can make slightly different floating-point decisions. Compare decoded signals as well as file sizes. The [native comparison protocol](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/flame-1a4f065/README.md) describes the speech and music corpus.
+The listening tests check all 1,024 possible ten-round sequences, timing offsets, level matching, excerpts and relative file sizes. The encoder check covers all 48 output profiles, high-rate 24-bit and float input, gapless trimming and invalid data. Native and WebAssembly builds can make slightly different floating-point decisions. Compare decoded signals as well as file sizes. The [native comparison protocol](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/flame-1a4f065/README.md) describes the speech and music corpus.
 
 For the 0.3.0 development build, 16 of 21 speech and music cases matched the native MP3 bytes exactly. The mean ViSQOL audio scores were 4.2647 for WebAssembly and 4.2648 for native Rust. The largest absolute difference was 0.0012. These scores describe this corpus only. See the [per-case measurements](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/wasm/quality.csv).
 

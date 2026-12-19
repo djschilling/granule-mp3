@@ -99,3 +99,48 @@ progress { width:100%; height:7px; accent-color:var(--orange); }
   select { padding:0 6px; }
   .actions button { padding:0 9px; gap:5px; }
 }
+
+/* Bitrate comparison and blind listening */
+#compare { margin-left:auto; }
+#compare:not([hidden]) ~ .primary { margin-left:0; }
+#listening { width:min(660px,94%); max-height:92svh; border:0; border-radius:20px; padding:28px; color:inherit; box-shadow:0 12px 64px #1d1d1b26; }
+#listening::backdrop { background:#15151266; }
+#listening h3 { margin:0 0 4px; font-size:19px; letter-spacing:-.4px; }
+#listening p,#clip-time { font-size:14px; color:var(--muted); }
+#listening #preparing:not(:empty) { margin-top:22px; color:var(--ink); }
+#close-compare { width:36px; height:36px; border-radius:50%; padding:0; }
+#sources,.pairs,.answers { display:flex; flex-wrap:wrap; gap:9px; margin-top:17px; }
+#sources button { flex:1; height:auto; flex-direction:column; gap:3px; padding:12px 10px; }
+#steps { display:flex; gap:5px; margin:9px 0 12px; }
+#steps span { flex:1; height:4px; background:#ecece8; border-radius:3px; }
+#steps .filled { background:var(--orange); }
+#sources .heard:not([aria-pressed=true]) { border-color:#a7a7a1; }
+#sources small { font-size:12px; font-weight:400; color:var(--muted); }
+#sources [aria-pressed=true] { border-color:#ce3513; background:#fff3ee; color:#b42e10; }
+.transport { padding:19px 0; margin-bottom:18px; border-bottom:1px solid var(--line); }
+#clip-seek { flex:1; min-width:0; accent-color:#ce3513; }
+#clip-time { font-variant-numeric:tabular-nums; white-space:nowrap; }
+#toggle-clip { min-width:84px; padding:0 11px; }
+#listening label { gap:8px; font-weight:600; }
+#listening select { height:45px; }
+#quit { margin-left:auto; color:var(--muted); }
+#listening button:disabled,#compare:disabled { opacity:.5; }
+@media (max-width:825px) {
+  .settings { flex-wrap:wrap; gap:15px; justify-content:space-between; }
+  #compare:not([hidden]),#compare:not([hidden]) ~ .primary { flex:1 0 44%; min-width:0; padding:0 8px; }
+}
+@media (max-width:540px) {
+  .settings { gap:12px 6px; }
+  #compare,#compare ~ .primary { font-size:14px; }
+  #listening { padding:18px; }
+  #sources,.pairs,.answers { gap:7px; }
+  #sources button { min-width:28%; font-size:14px; padding:9px 3px; }
+  #listening select { padding:0 6px; font-size:14px; }
+  #listening .transport { gap:10px; }
+  #listening #clip-time { font-size:12px; }
+  #toggle-clip { min-width:63px; }
+  .answers button { padding:0 10px; font-size:14px; }
+}
+@media (max-width:395px) {
+  #compare:not([hidden]),#compare:not([hidden]) ~ .primary { flex-basis:100%; }
+}

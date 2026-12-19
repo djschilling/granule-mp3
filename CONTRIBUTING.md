@@ -66,6 +66,6 @@ The Audio decoders job runs both modes on Linux for pushes and pull requests. Bo
 
 ## Browser checks
 
-Follow the [browser build instructions](docs/browser.md) and run `node scripts/check-web.mjs` after building the release CLI. CI runs the WebAssembly module under Node, validates the gapless header against the native CLI and checks the decoded sample count and tone in each channel. It also uploads the tested static directory as `granule-web`.
+Follow the [browser build instructions](docs/browser.md) and run `node scripts/check-web.mjs` after building the release CLI. CI runs the WebAssembly module under Node, validates the gapless header against the native CLI and checks the decoded sample count and tone in each channel. It also uploads the tested static directory as `granule-web`. For comparison or JavaScript API changes, run `node scripts/check-listening.mjs`, `./scripts/build-npm.sh` and `node scripts/check-npm.mjs`. Check the browser controls on desktop and mobile, including a complete blind test and cancelling during preparation.
 
 For UI changes, test choosing and dropping a WAV, switching between Original and MP3 during playback, downloading the result, changing the bitrate and cancelling an encode. Check invalid files, mono bitrate limits and a narrow viewport. Confirm the network log only contains requests for static assets and local blob URLs during encoding.

@@ -1,0 +1,26 @@
+{
+  "name": "granule-mp3",
+  "version": "@VERSION@",
+  "description": "Encode WAV to MP3 in browsers and Node.js with Rust and WebAssembly",
+  "license": "LGPL-2.0-or-later",
+  "repository": "github:djschilling/granule-mp3",
+  "homepage": "https://github.com/djschilling/granule-mp3",
+  "keywords": ["mp3", "wav", "audio", "encoder", "wasm"],
+  "type": "module",
+  "types": "./index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "browser": "./browser.mjs",
+      "node": "./node.mjs",
+      "default": "./browser.mjs"
+    },
+    "./granule.wasm": "./granule.wasm"
+  },
+  "files": [
+    "api.mjs", "browser.mjs", "node.mjs", "encoder.mjs", "index.d.mts",
+    "granule.wasm", "COPYING.txt", "NOTICE.md", "LICENSING.md", "source.tar.gz"
+  ],
+  "engines": { "node": ">=22" },
+  "sideEffects": false
+}

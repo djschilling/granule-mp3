@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+Unreleased.
+
+- Compare a local WAV excerpt at 64, 80, 96 and 128 kbit/s plus the selected bitrate in the [browser demo](https://djschilling.github.io/granule-mp3/). Playback shares a clock and matches levels across versions.
+- Choose any two versions for a ten-round ABX blind test. Each round assigns X independently. The score appears after the final answer.
+- Build the `granule-mp3` npm package locally for browsers and Node.js. It includes TypeScript declarations, WebAssembly, streaming MP3 output, cancellation, notices and matching source. No npm release has been published.
+- The Rust encoding algorithm and the native CLI are unchanged.
+
 ## 0.3.0
 
 Released on 2026-12-19 · [CLI and source downloads](https://github.com/djschilling/granule-mp3/releases/tag/v0.3.0) · [crates.io](https://crates.io/crates/granule-mp3/0.3.0) · [API documentation](https://docs.rs/granule-mp3/0.3.0/granule_mp3/)

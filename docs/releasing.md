@@ -20,6 +20,8 @@ Check that the crate contains the library, CLI, examples, tests, license and not
 
 The [web build](browser.md) uses a separate, unpublished workspace member. Check the `granule-web` CI artifact, including its source archive, license and notices, and try playback and download in a browser. After a push to `main` passes the native, minimum Rust, audio decoder and WebAssembly jobs, CI publishes the tested `target/web` directory to [GitHub Pages](https://djschilling.github.io/granule-mp3/). Pull requests and tags skip deployment. This updates the demo independently of GitHub releases and crates.io.
 
+For the optional npm distribution, run `./scripts/build-npm.sh` on the tested checkout and `node scripts/check-npm.mjs`. Verify the package name and version, its runtime exports, the WASM file, license notices and corresponding source in the generated tarball under `target/npm`. Use `TSC=/path/to/tsc node scripts/check-npm.mjs` to check the declarations with TypeScript 5.7 or later. CI tests a local install only. Publishing on npm is a separate release decision.
+
 ## Build and review the draft
 
 Direct pushes to `main` are allowed. The [branch settings](https://github.com/djschilling/granule-mp3/blob/main/.github/main-protection.json) block force pushes and deletion. Check native CI and the FLAME comparison on the chosen revision before tagging. Run the comparison manually when its path filter skips a relevant change.
