@@ -1,6 +1,8 @@
 # Granule in the browser
 
-Drop a WAV file onto the page or choose **Try a sample** to generate a short stereo loop locally. Select a constant bitrate and choose **Encode MP3**. The result shows the size change, elapsed encoding time and speed relative to playback. Use **Original** and **MP3** to switch at the current position. Choose **Download MP3** to save the result before changing settings or replacing the input.
+[Open the browser demo](https://djschilling.github.io/granule-mp3/). Drop a WAV file onto the page or choose **Try a sample** to generate a short stereo loop locally. Select a constant bitrate and choose **Encode MP3**. The result shows the size change, elapsed encoding time and speed relative to playback. Use **Original** and **MP3** to switch at the current position. Choose **Download MP3** to save the result before changing settings or replacing the input.
+
+The live demo tracks tested builds of `main` and may include features beyond the latest CLI and library release.
 
 ## Run locally
 

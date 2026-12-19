@@ -4,7 +4,7 @@
 
 Unreleased. Includes the work previously staged for 0.1.1 and 0.2.0.
 
-- Run the serial Rust encoder in WebAssembly. The [browser demo](https://github.com/djschilling/granule-mp3/blob/main/docs/browser.md) reads local WAV files in blocks, lets you compare the original and encoded audio, and saves an MP3. Select a bitrate and toggle gapless playback. Try the synthesized sample without providing a file.
+- Run the serial Rust encoder in WebAssembly. The [browser demo](https://djschilling.github.io/granule-mp3/) reads local WAV files in blocks, lets you compare the original and encoded audio, and saves an MP3. Select a bitrate and toggle gapless playback. Try the synthesized sample without providing a file.
 - Reuse the JavaScript module with a File or Blob. The separate web build needs no C compiler, npm packages or runtime services.
 
 - Accept signed 24-bit PCM and 32-bit float WAV and raw input. Both Rust encoders add `push_i24` and `push_f32`. Exhaustive matches on `EncodeError` must handle the new retryable `InvalidSample` variant.

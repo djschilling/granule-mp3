@@ -18,7 +18,7 @@ python3 scripts/check-links.py target/package/granule-mp3-*.crate
 
 Check that the crate contains the library, CLI, examples, tests, license and notices. It excludes the C reference and benchmark audio. Install from the extracted crate in a temporary directory outside the workspace. Check `granule --version` and encode a [test file](usage.md).
 
-The [web build](browser.md) uses a separate, unpublished workspace member. Check the `granule-web` CI artifact, including its source archive, license and notices, and try playback and download in a browser. The workflow never deploys the demo.
+The [web build](browser.md) uses a separate, unpublished workspace member. Check the `granule-web` CI artifact, including its source archive, license and notices, and try playback and download in a browser. After a push to `main` passes the native, minimum Rust, audio decoder and WebAssembly jobs, CI publishes the tested `target/web` directory to [GitHub Pages](https://djschilling.github.io/granule-mp3/). Pull requests and tags skip deployment. This updates the demo independently of GitHub releases and crates.io.
 
 ## Build and review the draft
 
