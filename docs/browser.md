@@ -39,14 +39,14 @@ The directory contains static files, the Rust WebAssembly module, license, attri
 
 ## Build the npm package
 
-The 0.4.0 package is available from this checkout for testing. It has not been published to the npm registry. With the Rust target above, Node.js 22+ and npm installed, run the following in the repository.
+The 0.6.0 package is available from this checkout for testing. It has not been published to the npm registry. With the Rust target above, Node.js 22+ and npm installed, run the following in the repository.
 
 ```sh
 ./scripts/build-npm.sh
 node scripts/check-npm.mjs
 ```
 
-Install the generated tarball in a separate project with `npm install /path/to/target/npm/granule-mp3-0.4.0.tgz`. The package includes ESM entry points for Node.js and browsers, TypeScript declarations, the WASM binary, license notices and source. There are no runtime dependencies.
+Install the generated tarball in a separate project with `npm install /path/to/target/npm/granule-mp3-0.6.0.tgz`. The package includes ESM entry points for Node.js and browsers, TypeScript declarations, the WASM binary, license notices and source. There are no runtime dependencies.
 
 ```js
 import { openWav } from 'granule-mp3';

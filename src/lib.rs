@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-//! Granule is a streaming MPEG-1 Layer III (MP3) encoder written in safe Rust.
+//! Granule is a streaming MPEG-1 Layer III (MP3) encoder written in Rust.
 //!
 //! Use one [Encoder] per recording. Pass signed 16-bit samples to
 //! [Encoder::push], interleaving left and right for stereo. The lookahead
@@ -45,6 +45,7 @@
 use std::{error::Error, fmt};
 
 mod codec;
+mod cpu;
 mod encoder;
 mod frame;
 mod math;

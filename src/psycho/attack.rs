@@ -25,6 +25,11 @@ pub(super) struct Attack {
 }
 
 fn highpass(x: &[f32; 1024]) -> [f32; 576] {
+    crate::cpu::dispatch(|| highpass_inner(x))
+}
+
+#[cfg_attr(target_arch = "x86_64", inline(always))]
+fn highpass_inner(x: &[f32; 1024]) -> [f32; 576] {
     // The 21-tap transient detector starts 397 samples into the FFT.
     let x = &x[397..];
     std::array::from_fn(|i| {

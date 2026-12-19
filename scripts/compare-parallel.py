@@ -58,7 +58,7 @@ def order(round_index):
     return [VARIANTS[(i + round_index) % 4] for i in (0, 1, 3, 2)]
 
 
-def synthetic(folder):
+def synthetic(folder, baseline=None):
     """Portable integer PCM for hosts without the local speech and music corpus."""
     folder.mkdir(parents=True, exist_ok=True)
     if sys.platform == "darwin":
@@ -72,6 +72,13 @@ def synthetic(folder):
         for cmd in (["git", "rev-parse", "HEAD"], ["rustc", "-V"], ["cc", "--version"]):
             print(subprocess.check_output(cmd, text=True).splitlines()[0], file=host)
         print("RUSTFLAGS", os.environ.get("RUSTFLAGS", ""), file=host)
+        if baseline:
+            print("Baseline", subprocess.check_output(
+                ["git", "-C", baseline, "rev-parse", "HEAD"], text=True).strip(), file=host)
+        features = subprocess.check_output(
+            ["rustc", "--print", "cfg", "-C", "target-cpu=native"], text=True)
+        for feature in ["avx2", "fma"]:
+            print(feature, f'target_feature="{feature}"' in features, file=host)
     rows = []
     for hz, channels, rates in [(48000, 1, [32, 64]), (44100, 2, [96, 192]), (48000, 2, [64, 80])]:
         name = f"synthetic-{hz}-{channels}"
@@ -94,6 +101,10 @@ def synthetic(folder):
         for kbps in rates:
             profile = list(map(str, (hz, channels, kbps)))
             encoded = subprocess.check_output([BIN / "native", *profile, "--serial"], input=raw)
+            if baseline:
+                for binary, mode in [(baseline / "native", ["--serial"]), (BIN / "native", [])]:
+                    if subprocess.check_output([binary, *profile, *mode], input=raw) != encoded:
+                        raise ValueError(f"{name} {kbps} MP3 differs from baseline or serial output")
             rows.append(dict(zip(PROFILE, [name, *profile]), frames=str((samples + 1151) // 1152 + 1),
                              bytes=str(len(encoded)), pcm_sha256=sha256(raw).hexdigest(),
                              rust_sha256=sha256(encoded).hexdigest()))
@@ -185,14 +196,32 @@ def length_cases(rows, directory, previous):
                        bytes=str(len(expected)), pcm_sha256=sha256(pcm).hexdigest())
 
 
-def in_memory(rows, rounds, quick, lengths_baseline=None, folder=OUT, reverse=False):
+def paired_runs(source, profile, rounds, baseline, index):
+    # Alternate which build goes first per case. Each still runs all six
+    # orders of C, serial and parallel Rust with its own warmup.
+    builds = [("", BIN)]
+    if baseline:
+        builds.append(("before-", baseline))
+        if index % 2:
+            builds.reverse()
+    for prefix, directory in builds:
+        with source.open("rb") as pcm:
+            lines = subprocess.check_output(
+                [directory / "compare", *profile, str(rounds), "--both"], stdin=pcm, text=True)
+        for i, line in enumerate(lines.splitlines()):
+            trial, key, ns, frames, size = line.split(",")
+            yield trial, 1 + i % 3, prefix + key, ns, frames, size
+
+
+def in_memory(rows, rounds, quick, lengths_baseline=None, folder=OUT, reverse=False, baseline=None):
     """Measure all current encoders together. Keep round zero out of the medians."""
-    program = BIN / "compare"
     dest = folder / ("parallel-memory-quick.csv" if quick else "parallel-memory.csv")
     if reverse:
         rows = rows[::-1]
         dest = folder / "parallel-control.csv"
     names = {"Rust": "parallel", "Rust-serial": "serial", "C": "C"}
+    if baseline:
+        names.update({"before-" + k: "before-" + v for k, v in names.items()})
     corpus = []
     with TemporaryDirectory(dir=folder) as tmp:
         if lengths_baseline:
@@ -202,21 +231,18 @@ def in_memory(rows, rounds, quick, lengths_baseline=None, folder=OUT, reverse=Fa
         with pending.open("w", newline="") as file:
             log = csv.writer(file, lineterminator="\n")
             log.writerow([*PROFILE, "round", "position", "variant", "time_ns", "frames", "bytes"])
-            for case in rows:
+            for index, case in enumerate(rows):
                 name, hz, channels, rate = (case[k] for k in PROFILE)
                 source = case.get("source", folder / f"{name}.raw")
                 if sha256(source.read_bytes()).hexdigest() != case["pcm_sha256"]:
                     raise ValueError(f"{name} PCM differs from the original benchmark")
                 times = {key: [] for key in names.values()}
-                with source.open("rb") as pcm:
-                    lines = subprocess.check_output(
-                        [program, hz, channels, rate, str(rounds), "--both"], stdin=pcm, text=True)
-                for i, line in enumerate(lines.splitlines()):
-                    trial, key, ns, frames, size = line.split(",")
+                runs = paired_runs(source, [hz, channels, rate], rounds, baseline, index)
+                for trial, position, key, ns, frames, size in runs:
                     variant = names[key]
                     if (frames, size) != (case["frames"], case["bytes"]):
                         raise ValueError(f"{name} {rate} frame count or length changed")
-                    log.writerow([name, hz, channels, rate, trial, 1 + i % 3, variant, ns, frames, size])
+                    log.writerow([name, hz, channels, rate, trial, position, variant, ns, frames, size])
                     if trial != "0":
                         times[variant].append(int(ns))
                 if any(len(values) != rounds for values in times.values()):
@@ -250,6 +276,8 @@ def main():
                         help="Measure the three current encoders in memory")
     parser.add_argument("--synthetic", action="store_true",
                         help="Generate six reproducible cases and time both Rust modes and C in memory")
+    parser.add_argument("--baseline-examples", type=Path,
+                        help="Also check and time native and compare from an earlier checkout (--synthetic)")
     parser.add_argument("--lengths", action="store_true",
                         help="Measure speech and mix from 1 to 4800 input frames in memory")
     parser.add_argument("--extra-48k", action="store_true",
@@ -257,6 +285,8 @@ def main():
     parser.add_argument("--reverse", action="store_true",
                         help="Repeat the in-memory cases in reverse order as parallel-control.csv")
     args = parser.parse_args()
+    if args.baseline_examples and not args.synthetic:
+        parser.error("--baseline-examples requires --synthetic")
     if args.synthetic:
         if args.quick or args.lengths or args.extra_48k or args.reverse:
             parser.error("--synthetic uses a separate, fixed corpus")
@@ -272,7 +302,8 @@ def main():
         if args.rounds % 6:
             parser.error("Use a multiple of six rounds to balance execution order")
         folder = OUT / "synthetic"
-        return in_memory(synthetic(folder), args.rounds, False, folder=folder)
+        baseline = args.baseline_examples
+        return in_memory(synthetic(folder, baseline), args.rounds, False, folder=folder, baseline=baseline)
     if args.lengths:
         if args.quick:
             parser.error("--lengths cannot be combined with --quick")

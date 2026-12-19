@@ -7,13 +7,13 @@
 [![Rust 1.91+](https://img.shields.io/badge/Rust-1.91%2B-orange)](https://www.rust-lang.org/tools/install)
 [![License LGPL-2.0-or-later](https://img.shields.io/badge/license-LGPL--2.0--or--later-blue)](COPYING)
 
-Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/flame)**, the podcast-focused MP3 encoder developed for [Forecast](https://overcast.fm/forecast). Encode WAV files from the command line or stream PCM into the Rust library. Both use the same safe Rust encoder with **no external crates or C dependencies**.
+Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/flame)**, the podcast-focused MP3 encoder developed for [Forecast](https://overcast.fm/forecast). Encode WAV files from the command line or stream PCM into the Rust library. Both use the same Rust encoder with **no external crates or C dependencies**.
 
 **Granule was built with extensive AI assistance**, including the port from C, performance optimization, testing and documentation. The project is experimental and its API may change before 1.0.
 
 **[Try Granule in your browser](https://djschilling.github.io/granule-mp3/)** · Drop a WAV file or try the built-in sample. Compare bitrates, take a ten-round ABX blind test or download an MP3. WebAssembly runs the encoder on your device. Your audio stays local. [How the listening test works](docs/browser.md#compare-bitrates-and-take-a-blind-test).
 
-**JavaScript and TypeScript** · The [npm package](docs/browser.md#build-the-npm-package) is in development for 0.4.0. Build it locally to encode WAV files in a browser or Node.js. The latest published Rust and CLI release is 0.3.0.
+**JavaScript and TypeScript** · The [npm package](docs/browser.md#build-the-npm-package) is in development for 0.6.0. Build it locally to encode WAV files in a browser or Node.js. The latest published Rust and CLI release is 0.3.0.
 
 ## Install
 
@@ -81,6 +81,8 @@ See the [WAV](https://github.com/djschilling/granule-mp3/blob/v0.3.0/examples/en
 The CLI downsamples higher rates automatically. In Rust, use `Config::for_input` for the same behavior. See the [usage guide](docs/usage.md) for rate selection. The default output contains audio frames only. You can add ID3v2.4 text and gapless playback metadata. Granule does not support VBR or MP3 decoding.
 
 ## Performance and development
+
+On x86-64, Granule checks for AVX2 and FMA at runtime. Compatible CPUs run specialized analysis and quantization loops. Other CPUs use the portable implementation. The [dispatcher](https://github.com/djschilling/granule-mp3/blob/main/src/cpu.rs) contains the encoder's only unsafe block, a call following both feature checks. The audio kernels use safe Rust.
 
 The table sums the median encoding times for 13 in-memory cases on an Apple M5 Pro. Throughput is relative to FLAME for the same workload.
 

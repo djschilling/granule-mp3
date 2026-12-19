@@ -112,7 +112,8 @@ impl Prices {
         }
     }
 
-    #[inline]
+    #[cfg_attr(not(target_arch = "x86_64"), inline)]
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn band(&self, band: &super::band::Table) -> Totals {
         let Self {
             lambda,
@@ -162,6 +163,11 @@ impl Totals {
 }
 
 pub(super) fn totals(units: &[UnitTable], center: f64, cap: f32) -> Totals {
+    crate::cpu::dispatch(|| totals_inner(units, center, cap))
+}
+
+#[cfg_attr(target_arch = "x86_64", inline(always))]
+fn totals_inner(units: &[UnitTable], center: f64, cap: f32) -> Totals {
     let prices = Prices::new(center, cap);
     let mut total = Totals::default();
     for t in units.iter().flat_map(|u| &u.bands) {

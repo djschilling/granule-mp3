@@ -156,6 +156,11 @@ impl Spreading {
     }
 
     pub fn blend(&self, data: &[BandEnergy], base: &[f32]) -> Vec<f32> {
+        crate::cpu::dispatch(|| self.blend_inner(data, base))
+    }
+
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
+    fn blend_inner(&self, data: &[BandEnergy], base: &[f32]) -> Vec<f32> {
         let w = self.windows;
         let effective = self.effective(data);
         // Spread only within each window. Normalize the geometric mean

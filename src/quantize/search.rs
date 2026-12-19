@@ -112,6 +112,11 @@ impl Row {
 
     #[inline(never)]
     fn price(&mut self, t: &Table, lambda: f32) {
+        crate::cpu::dispatch(|| self.price_inner(t, lambda))
+    }
+
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
+    fn price_inner(&mut self, t: &Table, lambda: f32) {
         let all = t.candidates();
         let none = t.cost(&all[0], lambda);
         self.zero = t.zero;

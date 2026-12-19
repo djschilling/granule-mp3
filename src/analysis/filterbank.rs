@@ -73,6 +73,11 @@ impl Filterbank {
 // The paired polyphase sums use the symmetry of the 512-tap analysis
 // window. The last tap is zero. Each row also contains two DCT factors.
 fn window(x: &[f32; 512]) -> [f32; 32] {
+    crate::cpu::dispatch(|| window_inner(x))
+}
+
+#[cfg_attr(target_arch = "x86_64", inline(always))]
+fn window_inner(x: &[f32; 512]) -> [f32; 32] {
     let mut a = [0.0; 32];
     // Transpose the prototype once at compile time. This exposes
     // adjacent input samples in each of the 16 multiply-add passes.

@@ -26,10 +26,24 @@ jobs:
       - run: ./scripts/setup-reference.sh
       - run: cargo build --locked --offline --release -p flame-reference --example compare
       - run: cargo build --locked --offline --release --example native
+      - name: Check out the pre-dispatch Rust encoder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 102abc0ed6cf5b189daa75754853207116411f0b
+          path: target/baseline
+          persist-credentials: false
+      - name: Build the baseline with the same compiler and C reference
+        working-directory: target/baseline
+        run: |
+          cmp reference/REVISION ../../reference/REVISION
+          ln -s "$GITHUB_WORKSPACE/.reference" .reference
+          cargo build --locked --offline --release -p flame-reference --example compare
+          cargo build --locked --offline --release --example native
       - name: Time six synthetic inputs in all execution orders
         run: |
           set -o pipefail
-          python3 scripts/compare-parallel.py --synthetic | tee timings.txt
+          python3 scripts/compare-parallel.py --synthetic \
+            --baseline-examples target/baseline/target/release/examples | tee timings.txt
           {
             echo '~~~'
             cat target/comparison/synthetic/host.txt timings.txt

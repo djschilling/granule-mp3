@@ -54,6 +54,11 @@ impl State {
         )
     }
     pub(super) fn with_step(t: &Table, p: &Profile, lines: &[i16], step: f32) -> Self {
+        crate::cpu::dispatch(|| Self::with_step_inner(t, p, lines, step))
+    }
+
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
+    fn with_step_inner(t: &Table, p: &Profile, lines: &[i16], step: f32) -> Self {
         if lines.iter().all(|&x| x == 0) {
             // The unscaled zero candidate already holds waveform distortion.
             if t.source.envelope == 0. {
@@ -218,6 +223,11 @@ impl Trial<'_> {
     // the first lane's accepted value, including any escape and sign bits.
     #[inline(never)]
     fn pairs(&mut self, region: std::ops::Range<usize>, id: usize) {
+        crate::cpu::dispatch(|| self.pairs_inner(region, id))
+    }
+
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
+    fn pairs_inner(&mut self, region: std::ops::Range<usize>, id: usize) {
         if id == 0 {
             return;
         }
@@ -248,6 +258,7 @@ impl Trial<'_> {
 
     // With normal rounding and no envelope offset, edits can only win
     // by saving bits or raising the energy to reduce a hole penalty.
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn pair_band<const NORMAL_WAVEFORM: bool>(
         &mut self,
         b: usize,

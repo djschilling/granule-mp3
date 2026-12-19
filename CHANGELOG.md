@@ -1,8 +1,10 @@
 # Changelog
 
-## 0.4.0
+## 0.6.0
 
-Unreleased.
+Unreleased. Includes the browser and npm work originally planned for 0.4.0.
+
+- Automatically use AVX2 and FMA on compatible x86-64 processors for analysis, masking, quantization and rate estimation. Keep the portable implementation for other CPUs.
 
 - Compare a local WAV excerpt at 64, 80, 96 and 128 kbit/s plus the selected bitrate in the [browser demo](https://djschilling.github.io/granule-mp3/). Playback shares a clock and matches levels across versions.
 - Choose any two versions for a ten-round ABX blind test. Each round assigns X independently. The score appears after the final answer.

@@ -27,7 +27,8 @@ impl ErrorSums {
     fn add<const N: usize>(&mut self, source: &[f32; N], y: [f32; N]) {
         self.score::<N, true>(source, y)
     }
-    #[inline]
+    #[cfg_attr(not(target_arch = "x86_64"), inline)]
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn score<const N: usize, const ENERGY: bool>(&mut self, source: &[f32; N], y: [f32; N]) {
         if N == 4 {
             let next = std::array::from_fn(|i| {
@@ -121,7 +122,8 @@ impl Small {
 
     // Pack four two-bit indices and reconstruct directly from masks.
     // A final pair occupies the high nibble, with two implicit zeroes.
-    #[inline]
+    #[cfg_attr(not(target_arch = "x86_64"), inline)]
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn block<const N: usize, const BINARY: bool>(
         &mut self,
         x: [f32; N],
@@ -193,7 +195,8 @@ impl<'a> Kernel<'a> {
         }
     }
 
-    #[inline]
+    #[cfg_attr(not(target_arch = "x86_64"), inline)]
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     pub fn score(
         &self,
         step: f32,

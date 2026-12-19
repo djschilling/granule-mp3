@@ -89,7 +89,12 @@ impl Mdct {
 
     /// Return 32 consecutive groups of 18 frequency lines. For a short
     /// block each group interleaves three windows (frequency first).
-    pub fn transform(&mut self, mut current: Subbands, block: Block) -> [f32; 576] {
+    pub fn transform(&mut self, current: Subbands, block: Block) -> [f32; 576] {
+        crate::cpu::dispatch(|| self.transform_inner(current, block))
+    }
+
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
+    fn transform_inner(&mut self, mut current: Subbands, block: Block) -> [f32; 576] {
         let mut lines = [0.0; 576];
         if block == Block::Short {
             for (band, &gain) in self.response.iter().enumerate() {
@@ -157,6 +162,7 @@ impl Mdct {
 
 // Three overlapping 12-point transforms start at offsets 6, 12 and 18.
 // The folded window includes the scale of the polyphase filter.
+#[cfg_attr(target_arch = "x86_64", inline(always))]
 fn short(x: &[f32; 36]) -> [f32; 18] {
     const TRIG: f64 = 1.907525191737281e-11;
     const MID: f64 = 2.069978111953089e-11;
@@ -247,6 +253,7 @@ fn long(x: &[f32; 36], window: &[f32; 36]) -> [f32; 18] {
     long_bands(&x.map(|v| Bands([v; 8])), window).map(|v| v.0[0])
 }
 
+#[cfg_attr(target_arch = "x86_64", inline(always))]
 fn long_bands(x: &[Bands; 36], window: &[f32; 36]) -> [Bands; 18] {
     let mut v = [Bands::default(); 18];
     for i in 0..9 {
@@ -260,6 +267,7 @@ fn long_bands(x: &[Bands; 36], window: &[f32; 36]) -> [Bands; 18] {
 
 // Factored 18-point transform. The two nine-point halves supply pairs
 // of spectral lines with opposite signs for the sine term.
+#[cfg_attr(target_arch = "x86_64", inline(always))]
 fn transform18(v: [Bands; 18]) -> [Bands; 18] {
     let [c0, c1, c2, c3, c4, c5, c6, c7] = COS;
     let mut out = [Bands::default(); 18];

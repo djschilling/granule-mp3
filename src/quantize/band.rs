@@ -91,6 +91,11 @@ impl Profile {
 
     #[inline(never)]
     fn measure_batch(&self, m: &Metric, choices: &mut [Candidate]) {
+        crate::cpu::dispatch(|| self.measure_batch_inner(m, choices))
+    }
+
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
+    fn measure_batch_inner(&self, m: &Metric, choices: &mut [Candidate]) {
         // A padded slice of complete SIMD groups lets LLVM process
         // four independent candidates at once, including zero-noise lanes.
         debug_assert!(choices.len().is_multiple_of(4));
@@ -250,6 +255,11 @@ pub(super) struct Table {
 // Match the reduction order of the Apple Silicon reference. A one-ulp
 // difference at energy == mask switches the entire hole penalty on or off.
 fn band_energy(spectrum: &[f32]) -> f32 {
+    crate::cpu::dispatch(|| band_energy_inner(spectrum))
+}
+
+#[cfg_attr(target_arch = "x86_64", inline(always))]
+fn band_energy_inner(spectrum: &[f32]) -> f32 {
     let (blocks, tail) = spectrum.as_chunks::<16>();
     let mut acc = [0.0; 16];
     for block in blocks {
@@ -365,6 +375,7 @@ impl Table {
         }
     }
 
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     pub fn cost(&self, c: &Candidate, lambda: f32) -> f32 {
         if self.metric.penalty == 0.0 {
             return lambda.mul_add(c.bits as f32, c.distortion);
@@ -552,7 +563,21 @@ impl Table {
         }
     }
 
-    fn build(&mut self, price: f32, p: &Profile, mut record: Option<&mut [f32]>, mut below: usize) {
+    fn build(&mut self, price: f32, p: &Profile, record: Option<&mut [f32]>, below: usize) {
+        crate::cpu::dispatch(
+            #[inline(always)]
+            || self.build_inner(price, p, record, below),
+        )
+    }
+
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
+    fn build_inner(
+        &mut self,
+        price: f32,
+        p: &Profile,
+        mut record: Option<&mut [f32]>,
+        mut below: usize,
+    ) {
         if !self.can_extend
             || (self.active == 1
                 && self.metric.penalty == 0.0

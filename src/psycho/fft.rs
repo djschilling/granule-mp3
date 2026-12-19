@@ -104,6 +104,14 @@ impl Transform {
     }
 
     fn hartley(&self, samples: &[f32]) -> Vec<f32> {
+        crate::cpu::dispatch(
+            #[inline(always)]
+            || self.hartley_inner(samples),
+        )
+    }
+
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
+    fn hartley_inner(&self, samples: &[f32]) -> Vec<f32> {
         if self.window.len() == 1024 {
             self.prepare::<1024>(samples)
         } else {
@@ -111,6 +119,7 @@ impl Transform {
         }
     }
 
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn prepare<const N: usize>(&self, samples: &[f32]) -> Vec<f32> {
         let n = N;
         let samples = samples.first_chunk::<N>().unwrap();
@@ -200,6 +209,7 @@ impl Transform {
         }
     }
 
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn stage<const K: usize>(data: &mut [f32], row: &[[f32; 4]]) {
         let groups = data.as_chunks_mut::<K>().0.as_chunks_mut::<4>().0;
         let vector = vectorized_rotations(K);
@@ -234,7 +244,8 @@ impl Transform {
         }
     }
 
-    #[inline(never)]
+    #[cfg_attr(not(target_arch = "x86_64"), inline(never))]
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn butterflies(data: &mut [[[f32; 4]; 2]; 4], rot: &[[f32; 4]; 4]) {
         let [x, y, z, w] = data;
         for i in 0..4 {
@@ -275,6 +286,11 @@ impl Transform {
     }
 
     pub fn energy(&self, pcm: &[[f32; 1024]], start: usize) -> Vec<Vec<f32>> {
+        crate::cpu::dispatch(|| self.energy_inner(pcm, start))
+    }
+
+    #[cfg_attr(target_arch = "x86_64", inline(always))]
+    fn energy_inner(&self, pcm: &[[f32; 1024]], start: usize) -> Vec<Vec<f32>> {
         let n = self.window.len();
         let mut left = self.hartley(&pcm[0][start..]);
         let half = n / 2;

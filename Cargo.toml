@@ -6,13 +6,13 @@ resolver = "3"
 
 [package]
 name = "granule-mp3"
-version = "0.4.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.91"
 repository = "https://github.com/djschilling/granule-mp3"
 publish = ["crates-io"]
 license = "LGPL-2.0-or-later"
-description = "Streaming MP3 encoder for speech and music in safe Rust, with a WAV and PCM command-line tool"
+description = "Streaming MP3 encoder for speech and music in Rust, with a WAV and PCM command-line tool"
 readme = "README.md"
 keywords = ["mp3", "audio", "encoder", "pcm", "podcast"]
 categories = ["multimedia::audio", "command-line-utilities"]
@@ -31,4 +31,4 @@ name = "granule"
 path = "src/cli/main.rs"
 
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
