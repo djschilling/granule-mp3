@@ -1,6 +1,6 @@
 # Runtime CPU detection in Granule
 
-We compared [Granule before CPU detection](https://github.com/djschilling/granule-mp3/tree/102abc0ed6cf5b189daa75754853207116411f0b), the [0.6.0 development build](https://github.com/djschilling/granule-mp3/tree/87d59a9a08a5bfcd881277c9b9d0538eeef3b88f) and [FLAME in C](https://github.com/marcoarment/flame/tree/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d) on each machine. Both Rust versions used the same release settings and compiler on that host.
+We compared [Granule before CPU detection](https://github.com/djschilling/granule-mp3/tree/102abc0ed6cf5b189daa75754853207116411f0b), the [optimized development build](https://github.com/djschilling/granule-mp3/tree/87d59a9a08a5bfcd881277c9b9d0538eeef3b88f) and [FLAME in C](https://github.com/marcoarment/flame/tree/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d) on each machine. Both Rust versions used the same release settings and compiler on that host.
 
 ## Throughput
 

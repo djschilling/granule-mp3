@@ -37,16 +37,11 @@ The directory contains static files, the Rust WebAssembly module, license, attri
 - One worker runs one serial Rust encoder. It reads at most 16,384 sample times per block. The browser retains the compressed result for playback and download. Memory use therefore grows with MP3 size. Use the CLI for long recordings or low-memory devices.
 - The waveform samples peaks in the first input channel. Playback switches use the browser's media controls internally and can have a short seek delay. Use **Compare bitrates** for synchronized switching.
 
-## Build the npm package
+## Use the npm package
 
-The 0.6.0 package is available from this checkout for testing. It has not been published to the npm registry. With the Rust target above, Node.js 22+ and npm installed, run the following in the repository.
+Run `npm install granule-mp3` in your project. The [package](https://www.npmjs.com/package/granule-mp3) includes ESM entry points for Node.js 22+ and browsers, TypeScript declarations, the WASM binary, license notices and source. There are no runtime dependencies.
 
-```sh
-./scripts/build-npm.sh
-node scripts/check-npm.mjs
-```
-
-Install the generated tarball in a separate project with `npm install /path/to/target/npm/granule-mp3-0.6.0.tgz`. The package includes ESM entry points for Node.js and browsers, TypeScript declarations, the WASM binary, license notices and source. There are no runtime dependencies.
+In a browser, serve `granule.wasm` next to the browser entry point. If your bundler emits WASM separately, load the exported `granule-mp3/granule.wasm` asset and pass a compiled WebAssembly module as the second argument to `openWav`.
 
 ```js
 import { openWav } from 'granule-mp3';
@@ -60,6 +55,17 @@ export async function encodeTo(file, writable, signal) {
 ```
 
 Pass a File or Blob and a writer that accepts Uint8Array blocks. The caller owns the writer and closes it on success or discards partial data on error. Use `encodeWav(file, options)` for a complete Blob. The [package guide](https://github.com/djschilling/granule-mp3/blob/main/npm/README.md) includes a Node.js file pipeline and options for bundlers.
+
+## Build the npm package
+
+With the Rust target above, Node.js 22+ and npm installed, run the following in the repository.
+
+```sh
+./scripts/build-npm.sh
+node scripts/check-npm.mjs
+```
+
+Install the generated tarball in a separate project with `npm install /path/to/target/npm/granule-mp3-0.4.0.tgz`.
 
 ## Use the standalone demo module
 

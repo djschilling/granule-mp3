@@ -20,7 +20,7 @@ Check that the crate contains the library, CLI, examples, tests, license and not
 
 The [web build](browser.md) uses a separate, unpublished workspace member. Check the `granule-web` CI artifact, including its source archive, license and notices, and try playback and download in a browser. After a push to `main` passes the native, minimum Rust, audio decoder and WebAssembly jobs, CI publishes the tested `target/web` directory to [GitHub Pages](https://djschilling.github.io/granule-mp3/). Pull requests and tags skip deployment. This updates the demo independently of GitHub releases and crates.io.
 
-For the optional npm distribution, run `./scripts/build-npm.sh` on the tested checkout and `node scripts/check-npm.mjs`. Verify the package name and version, its runtime exports, the WASM file, license notices and corresponding source in the generated tarball under `target/npm`. Use `TSC=/path/to/tsc node scripts/check-npm.mjs` to check the declarations with TypeScript 5.7 or later. CI tests a local install only. Publishing on npm is a separate release decision.
+For the npm distribution, run `./scripts/build-npm.sh` on the tested checkout and `node scripts/check-npm.mjs`. Verify the package name and version, its runtime exports, the WASM file, license notices and corresponding source in the generated tarball under `target/npm`. Use `TSC=/path/to/tsc node scripts/check-npm.mjs` to check the declarations with TypeScript 5.7 or later. CI tests a local install only. Verify the npm account with `npm whoami`. From the repository root, run `npm publish ./target/npm/granule-mp3-X.Y.Z.tgz --access public --dry-run` with the exact version. Check the packed files and keep this tested archive for publication.
 
 ## Build and review the draft
 
@@ -39,8 +39,9 @@ Check that the draft points to the tag and contains six unsigned CLI archives (A
 
 1. Confirm the tested tag and clean tree. Use a crates.io owner account with a verified email. For token-based uploads, restrict the token to `granule-mp3` and select `publish-update` for an existing crate. Run `cargo publish -p granule-mp3 --registry crates-io --locked` from the tagged revision. A published version cannot be overwritten.
 2. Compare the registry checksum with the tested package. Install the CLI with `cargo install granule-mp3 --locked`, check `granule --version` and try `cargo add granule-mp3` in a new project. Check the [API documentation](https://docs.rs/granule-mp3/) once the build finishes.
-3. Review the GitHub draft and its checksums again before publishing it manually. Verify the public downloads. Update the release date and links in the changelog, README and usage guide on `main`. Check the badges and keep the security policy current.
-4. Follow the package manager steps below. Review pinned GitHub Actions against their upstream releases when updating them.
+3. Publish the exact tested tarball with `npm publish ./target/npm/granule-mp3-X.Y.Z.tgz --access public` and complete npm authentication. Compare the registry's `dist.integrity` with the archive and install the published version in a clean project. Test the Node.js and browser entry points.
+4. Review the GitHub draft and its checksums again before publishing it manually. Verify the public downloads. Update the release date and links in the changelog, README and usage guide on `main`. Check the badges and keep the security policy current.
+5. Follow the package manager steps below. Review pinned GitHub Actions against their upstream releases when updating them.
 
 ## Homebrew and WinGet
 

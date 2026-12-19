@@ -1,6 +1,6 @@
 # Encoding audio
 
-This guide covers Granule 0.3.0. If you still use 0.1.0, see the [previous guide](https://github.com/djschilling/granule-mp3/blob/v0.1.0/docs/usage.md).
+This guide covers Granule 0.4.0. See the guides for [0.3.0](https://github.com/djschilling/granule-mp3/blob/v0.3.0/docs/usage.md) and [0.1.0](https://github.com/djschilling/granule-mp3/blob/v0.1.0/docs/usage.md) for earlier releases.
 
 The [browser demo](browser.md) offers a local alternative for WAV input with bitrate selection and gapless playback.
 
@@ -131,7 +131,7 @@ Use `granule_mp3::inspect(config, &mp3)` on a complete tag-free recording to che
 
 ## Run the examples from source
 
-Extract `granule-0.3.0-source.tar.gz` from [the 0.3.0 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.3.0). Run these commands from the directory containing `Cargo.toml` with your own input files. The streaming example expects 48 kHz mono PCM in signed 16-bit little-endian format.
+Extract `granule-0.4.0-source.tar.gz` from [the 0.4.0 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.0). Run these commands from the directory containing `Cargo.toml` with your own input files. The streaming example expects 48 kHz mono PCM in signed 16-bit little-endian format.
 
 ```sh
 cargo run --release --locked --example encode_wav -- episode.wav > episode.mp3

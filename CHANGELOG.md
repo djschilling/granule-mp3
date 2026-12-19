@@ -1,14 +1,18 @@
 # Changelog
 
-## 0.6.0
+## 0.4.0
 
-Unreleased. Includes the browser and npm work originally planned for 0.4.0.
+Released on 2026-12-19 · [CLI and source downloads](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.0) · [crates.io](https://crates.io/crates/granule-mp3/0.4.0) · [npm](https://www.npmjs.com/package/granule-mp3/v/0.4.0) · [Rust API](https://docs.rs/granule-mp3/0.4.0/granule_mp3/)
 
-- Automatically use AVX2 and FMA on compatible x86-64 processors for resampling, analysis, masking, stereo weighting, quantization and rate estimation. Other CPUs keep the portable implementation. See the [benchmark results](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/x86-dispatch/README.md).
+Granule 0.4.0 accelerates MP3 encoding on x86-64 and brings the Rust port of [Marco Arment's FLAME](https://github.com/marcoarment/flame) to JavaScript and TypeScript. On six synthetic cases, the four-thread encoder delivered 3.63× the previous throughput on an Intel Mac and 2.15× on an AMD EPYC 7763. The MP3 output matched the previous build byte for byte on each test machine.
+
+### Changes since 0.3.0
+
+- Automatically use AVX2 and FMA on compatible x86-64 processors for resampling, analysis, masking, stereo weighting, quantization and rate estimation. Other CPUs keep the portable implementation. See the [benchmark results](https://github.com/djschilling/granule-mp3/blob/v0.4.0/benchmarks/x86-dispatch/README.md).
 - Compare a local WAV excerpt at 64, 80, 96 and 128 kbit/s plus the selected bitrate in the [browser demo](https://djschilling.github.io/granule-mp3/). Playback shares a clock and matches levels across versions.
 - Choose any two versions for a ten-round ABX blind test. Each round assigns X independently. The score appears after the final answer.
-- Build the `granule-mp3` npm package locally for browsers and Node.js. It includes TypeScript declarations, WebAssembly, streaming MP3 output, cancellation, notices and matching source. No npm release has been published.
-- The encoding algorithm, Rust API and CLI options are unchanged.
+- Run `npm install granule-mp3` for browsers and Node.js 22+. The [WebAssembly package](https://github.com/djschilling/granule-mp3/blob/v0.4.0/npm/README.md) includes TypeScript declarations, streaming MP3 output, cancellation, notices and matching source.
+- The encoding algorithm, Rust API and CLI options are unchanged. Rust applications using 0.3 can update the dependency to `granule-mp3 = "0.4"`.
 
 ## 0.3.0
 

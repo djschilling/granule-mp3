@@ -2,6 +2,7 @@
 
 [![Native Rust CI](https://github.com/djschilling/granule-mp3/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/djschilling/granule-mp3/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/granule-mp3.svg)](https://crates.io/crates/granule-mp3)
+[![npm](https://img.shields.io/npm/v/granule-mp3.svg)](https://www.npmjs.com/package/granule-mp3)
 [![docs.rs](https://docs.rs/granule-mp3/badge.svg)](https://docs.rs/granule-mp3)
 [![GitHub release](https://img.shields.io/github/v/release/djschilling/granule-mp3)](https://github.com/djschilling/granule-mp3/releases)
 [![Rust 1.91+](https://img.shields.io/badge/Rust-1.91%2B-orange)](https://www.rust-lang.org/tools/install)
@@ -13,8 +14,6 @@ Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/
 
 **[Try Granule in your browser](https://djschilling.github.io/granule-mp3/)** · Drop a WAV file or try the built-in sample. Compare bitrates, take a ten-round ABX blind test or download an MP3. WebAssembly runs the encoder on your device. Your audio stays local. [How the listening test works](docs/browser.md#compare-bitrates-and-take-a-blind-test).
 
-**JavaScript and TypeScript** · The [npm package](docs/browser.md#build-the-npm-package) is in development for 0.6.0. Build it locally to encode WAV files in a browser or Node.js. The latest published Rust and CLI release is 0.3.0.
-
 ## Install
 
 | Install | Command |
@@ -22,10 +21,11 @@ Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/
 | CLI with [Homebrew](https://github.com/djschilling/homebrew-tap) on macOS or Linux | `brew install djschilling/tap/granule` |
 | CLI with Cargo | `cargo install granule-mp3 --locked` |
 | Library in a Rust project | `cargo add granule-mp3` |
+| [JavaScript and TypeScript](docs/browser.md#use-the-npm-package) in browsers and Node.js 22+ | `npm install granule-mp3` |
 
-[Granule 0.3.0](https://github.com/djschilling/granule-mp3/releases/tag/v0.3.0) includes prebuilt binaries for macOS, Linux and Windows on ARM64 and x86-64. Homebrew downloads the matching binary on macOS and Linux. See the [usage guide](docs/usage.md#install-the-cli) to verify a download or install on Windows.
+[Granule 0.4.0](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.0) includes prebuilt binaries for macOS, Linux and Windows on ARM64 and x86-64. Homebrew downloads the matching binary on macOS and Linux. See the [usage guide](docs/usage.md#install-the-cli) to verify a download or install on Windows.
 
-Building from [crates.io](https://crates.io/crates/granule-mp3) requires Rust 1.91 or later. Upgrading from 0.1.0? See the [migration note](CHANGELOG.md#030) for the new error variant.
+Building from [crates.io](https://crates.io/crates/granule-mp3) requires Rust 1.91 or later. For existing Rust projects on 0.3, update the dependency to `granule-mp3 = "0.4"`. Upgrading from 0.1.0? See the [migration note](CHANGELOG.md#030) for the new error variant.
 
 ## Encode a recording
 
@@ -68,7 +68,19 @@ fn encode(pcm: &[i16]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
 
 Pass complete left/right pairs for stereo. Keep one encoder per recording and always call `finish`. Use `Encoder::new(config)` or the CLI flag `--serial` to run on one thread. Parallel mode uses four threads and produces the same MP3 bytes for the same input and build.
 
-See the [WAV](https://github.com/djschilling/granule-mp3/blob/v0.3.0/examples/encode_wav.rs) and [PCM streaming](https://github.com/djschilling/granule-mp3/blob/v0.3.0/examples/streaming.rs) examples for complete programs.
+See the [WAV](https://github.com/djschilling/granule-mp3/blob/v0.4.0/examples/encode_wav.rs) and [PCM streaming](https://github.com/djschilling/granule-mp3/blob/v0.4.0/examples/streaming.rs) examples for complete programs.
+
+## Encode a WAV file in JavaScript
+
+The [npm package](https://www.npmjs.com/package/granule-mp3) uses WebAssembly and includes TypeScript declarations. Pass a browser File or a Blob from Node.js.
+
+```js
+import { encodeWav } from 'granule-mp3';
+
+const mp3 = await encodeWav(file, { kbps: 96 });
+```
+
+The result is an MP3 Blob. For streaming output and details on serving the WASM file, see the [package guide](https://github.com/djschilling/granule-mp3/blob/v0.4.0/npm/README.md).
 
 ## Supported audio
 
@@ -82,7 +94,7 @@ The CLI downsamples higher rates automatically. In Rust, use `Config::for_input`
 
 ## Performance and development
 
-The development build checks for AVX2 and FMA at runtime on x86-64. Compatible CPUs use both for signal analysis, resampling and quantization. Other CPUs use the portable implementation. The [dispatcher](https://github.com/djschilling/granule-mp3/blob/main/src/cpu.rs) contains the encoder's only unsafe block, a call following both feature checks. The audio kernels use safe Rust.
+Granule checks for AVX2 and FMA at runtime on x86-64. Compatible CPUs use both for signal analysis, resampling and quantization. Other CPUs use the portable implementation. The [dispatcher](https://github.com/djschilling/granule-mp3/blob/main/src/cpu.rs) contains the encoder's only unsafe block, a call following both feature checks. The audio kernels use safe Rust.
 
 The table sums the median encoding times for 13 in-memory cases on an Apple M5 Pro. Throughput is relative to FLAME for the same workload.
 

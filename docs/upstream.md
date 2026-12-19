@@ -4,7 +4,7 @@ Granule is an independent Rust port of [FLAME at 1a4f065](https://github.com/mar
 
 ## Source correspondence
 
-The [0.3.0 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.3.0) includes `granule-0.3.0-source.tar.gz` and `SHA256SUMS`. Each CLI archive identifies its source revision in `BUILD.txt`. The [browser demo](browser.md) provides its own matching source archive because it is deployed from `main`.
+The [0.4.0 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.0) includes `granule-0.4.0-source.tar.gz` and `SHA256SUMS`. Each CLI archive identifies its source revision in `BUILD.txt`. The [npm package](https://www.npmjs.com/package/granule-mp3/v/0.4.0) includes the source for its WebAssembly module in `source.tar.gz`. The [browser demo](browser.md) provides its own matching source archive because it is deployed from `main`.
 
 Granule 0.1.0 was published on 2026-12-18 from [commit bfa1fee](https://github.com/djschilling/granule-mp3/commit/bfa1fee238eb3084286a22e7233d8f61b8130cb8). The [GitHub release](https://github.com/djschilling/granule-mp3/releases/tag/v0.1.0) includes the matching `granule-0.1.0-source.tar.gz` and `SHA256SUMS`. The archive contains the native implementation and the code used to reproduce the comparisons. The optional [development setup](https://github.com/djschilling/granule-mp3/blob/v0.1.0/CONTRIBUTING.md) downloads the pinned C tree separately.
 

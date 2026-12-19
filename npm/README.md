@@ -2,6 +2,8 @@
 
 Encode WAV files to MP3 in a browser or Node.js 22+ with WebAssembly. This ESM package includes TypeScript declarations and has no runtime dependencies. Granule is an independent Rust port of [Marco Arment's FLAME](https://github.com/marcoarment/flame), based on [LAME](https://lame.sourceforge.io/), built with extensive AI assistance.
 
+Install with `npm install granule-mp3`. Use `import` in an ES module.
+
 ## Browser
 
 Use a module worker for long recordings. The default loader fetches the bundled `granule.wasm` next to the browser entry point. Serve it with your application. No audio leaves the device.
