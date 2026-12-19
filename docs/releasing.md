@@ -4,7 +4,7 @@ The [`granule-mp3` crate](https://crates.io/crates/granule-mp3) provides the `gr
 
 ## Prepare a revision
 
-1. Set the version in the root Cargo manifest and update the lockfile. Add a `## X.Y.Z` section to [CHANGELOG.md](../CHANGELOG.md). Its text up to the next version heading becomes the release notes. Use absolute links in that section. Replace the Unreleased marker with the intended notes before tagging.
+1. Set the version in the root and WebAssembly Cargo manifests and update the lockfile. Add a `## X.Y.Z` section to [CHANGELOG.md](../CHANGELOG.md). Its text up to the next version heading becomes the release notes. Use absolute links in that section. Replace the Unreleased marker with the intended notes before tagging.
 2. Review [source correspondence and upstream questions](upstream.md), [licensing](../LICENSING.md), [attribution](../NOTICE.md), the [security policy](../SECURITY.md) and new audio fixtures. Keep the upstream license and FFT notices intact.
 3. Run the [native, decoder and C comparison tests](https://github.com/djschilling/granule-mp3/blob/main/CONTRIBUTING.md). Build the examples and CLI, then run `python3 scripts/check-examples.py`. For encoder changes, repeat the [benchmarks](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/README.md).
 4. Confirm the new version is unused on [crates.io](https://crates.io/crates/granule-mp3/versions) and has no existing Git tag. Check the package in a clean checkout.
@@ -17,6 +17,8 @@ python3 scripts/check-links.py target/package/granule-mp3-*.crate
 ```
 
 Check that the crate contains the library, CLI, examples, tests, license and notices. It excludes the C reference and benchmark audio. Install from the extracted crate in a temporary directory outside the workspace. Check `granule --version` and encode a [test file](usage.md).
+
+The [web build](browser.md) uses a separate, unpublished workspace member. Check the `granule-web` CI artifact, including its source archive, license and notices, and try playback and download in a browser. The workflow never deploys the demo.
 
 ## Build and review the draft
 

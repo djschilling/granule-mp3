@@ -1,0 +1,111 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: LGPL-2.0-or-later -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Granule · WAV to MP3</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="mark.svg" alt="" width="34" height="34">Granule</div>
+    <nav aria-label="Project">
+      <a href="https://github.com/djschilling/granule-mp3/blob/main/docs/browser.md">Docs
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
+      </a>
+      <a href="https://github.com/djschilling/granule-mp3">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="none"><path d="M12 .7a11.5 11.5 0 0 0-3.63 22.41c.58.1.79-.25.79-.55v-2.14c-3.2.69-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.56-.29-5.25-1.28-5.25-5.69 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.42-2.7 5.4-5.26 5.68.41.36.78 1.06.78 2.14v3.14c0 .31.21.66.8.55A11.5 11.5 0 0 0 12 .7Z"/></svg>
+        GitHub
+      </a>
+    </nav>
+  </header>
+  <main>
+    <h1>WAV <svg viewBox="0 0 88 60" aria-label="to" role="img"><path d="M6 30h74M56 7l24 23-24 23"/></svg> MP3</h1>
+    <p class="intro">High-quality MP3 encoding, right in your browser.</p>
+
+    <section id="panel" aria-label="MP3 encoder">
+      <input id="file" type="file" accept=".wav,.wave,audio/wav,audio/x-wav" hidden>
+      <div id="drop">
+        <canvas id="waves" aria-hidden="true"></canvas>
+        <div class="prompt">
+          <h2>Drop a WAV file here</h2>
+          <p>16-bit, 24-bit or 32-bit float · Mono or stereo</p>
+          <div class="actions">
+            <button id="browse" class="dark">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
+              Choose file
+            </button>
+            <button id="sample">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l11-2v12M9 9l11-2"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse cx="17" cy="15.5" rx="3" ry="2.5"/></svg>
+              Try a sample
+            </button>
+          </div>
+        </div>
+      </div>
+      <div id="recording" hidden>
+        <div class="row">
+          <div class="file-info">
+            <h2 id="name"></h2>
+            <p id="details"></p>
+          </div>
+          <button id="remove" aria-label="Remove file" title="Remove file">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+          </button>
+        </div>
+        <div id="player">
+          <div class="row">
+            <div class="switcher" role="group" aria-label="Compare playback">
+              <button id="original" aria-pressed="true">Original</button>
+              <button id="encoded" aria-pressed="false" disabled>MP3</button>
+            </div>
+            <span id="time"></span>
+          </div>
+          <div class="row playback">
+            <button id="play" class="dark" aria-label="Play">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M7 4v16l13-8Z"/></svg>
+            </button>
+            <div id="timeline">
+              <canvas id="signal" aria-hidden="true"></canvas>
+              <input type="range" min="0" max="1000" value="0" aria-label="Playback position" id="seek">
+            </div>
+          </div>
+          <audio id="audio" preload="metadata"></audio>
+        </div>
+        <div id="result" class="row" hidden>
+          <span id="sizes"></span><span id="speed"></span>
+        </div>
+        <progress id="progress" max="1" value="0" aria-label="Encoding progress" hidden></progress>
+      </div>
+      <div class="settings">
+        <label class="bitrate">Bitrate
+          <select id="bitrate" aria-label="MP3 bitrate"></select>
+        </label>
+        <label class="gapless" title="Include delay and padding information for gapless playback">
+          <input type="checkbox" role="switch" id="gapless" checked> Gapless
+        </label>
+        <button id="encode" class="primary" disabled>
+          <span>Encode MP3</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+        </button>
+        <a id="download" class="primary" hidden download>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          Download MP3
+        </a>
+      </div>
+    </section>
+    <p role="alert" id="error"></p>
+    <span class="sr" id="status" role="status"></span>
+    <p class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 15v2"/></svg>Your audio stays on this device.</p>
+    <noscript>Enable JavaScript and WebAssembly to use the encoder.</noscript>
+  </main>
+  <footer>
+    <span>Built with Rust and WebAssembly · Based on <a href="https://github.com/marcoarment/flame">FLAME</a> and <a href="https://lame.sourceforge.io/">LAME</a></span>
+    <span><a href="source.tar.gz">Source</a> · <a href="NOTICE.md">Credits</a> · <a href="COPYING.txt">LGPL</a></span>
+  </footer>
+</body>
+</html>

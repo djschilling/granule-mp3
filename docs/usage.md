@@ -2,6 +2,8 @@
 
 This guide covers the development version. For the published 0.1.0 CLI, see the [0.1.0 guide](https://github.com/djschilling/granule-mp3/blob/v0.1.0/docs/usage.md). To try the new formats and metadata without replacing an installed CLI, run `cargo build --release --locked` in the checkout and use `target/release/granule`.
 
+The [browser demo](browser.md) offers a local alternative for WAV input with bitrate selection and gapless playback.
+
 ## Install the CLI
 
 ### Homebrew on macOS and Linux
@@ -101,7 +103,7 @@ fn record(blocks: impl IntoIterator<Item = Vec<i16>>, mut out: impl Write)
 }
 ```
 
-In 0.2.0, both encoders also accept `push_i24(&[i32], out)` for sign-extended samples from −8,388,608 through 8,388,607 and `push_f32(&[f32], out)` for normalized floats. You can retry blocks rejected with `EncodeError::InvalidSample` or `EncodeError::IncompletePair` without losing samples. The following example knows the sample count before writing metadata.
+In the development build, both encoders also accept `push_i24(&[i32], out)` for sign-extended samples from −8,388,608 through 8,388,607 and `push_f32(&[f32], out)` for normalized floats. You can retry blocks rejected with `EncodeError::InvalidSample` or `EncodeError::IncompletePair` without losing samples. The following example knows the sample count before writing metadata.
 
 ```rust
 use granule_mp3::{Channels, Config, Encoder, metadata::{Tags, gapless_frame}};

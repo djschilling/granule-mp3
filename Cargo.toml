@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
 [workspace]
-members = ["reference"]
+members = ["reference", "wasm"]
 default-members = ["."]
 resolver = "3"
 
 [package]
 name = "granule-mp3"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.91"
 repository = "https://github.com/djschilling/granule-mp3"

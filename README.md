@@ -11,6 +11,8 @@ Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/
 
 **Granule was built with extensive AI assistance**, including the port from C, performance optimization, testing and documentation. The project is experimental and its API may change before 1.0.
 
+**Browser demo · 0.3.0 in development** · [Run locally](docs/browser.md) to encode a WAV file or the built-in sample, switch between the original and MP3, and download the result. The demo uses the serial encoder in WebAssembly. Audio stays on your device.
+
 ## Install
 
 | Install | Command |
@@ -35,7 +37,7 @@ The CLI reads the sample rate and channel count from the WAV header. It defaults
 granule --raw --rate 48000 --channels 1 -b 64 - - < voice.pcm > voice.mp3
 ```
 
-**In development for 0.2.0** · Build from this checkout with `cargo install --path . --locked` to try 24-bit PCM, 32-bit float, progress reporting and optional metadata. The published 0.1.0 still accepts only 16-bit PCM.
+**From source** · Build from this checkout with `cargo install --path . --locked` to try 24-bit PCM, 32-bit float, progress reporting and optional metadata. The published 0.1.0 still accepts only 16-bit PCM.
 
 ```sh
 granule --progress --stats --gapless --title "Episode 1" interview.wav episode.mp3

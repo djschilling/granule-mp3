@@ -53,7 +53,7 @@ def bundle(target, dist, package):
         if not mp3.startswith(b"\xff\xfb"):
             raise ValueError("CLI smoke test did not produce MPEG-1 Layer III")
         for file in ("COPYING", "NOTICE.md", "LICENSING.md", "README.md", "docs/usage.md",
-                     "CHANGELOG.md", "SECURITY.md"):
+                     "docs/browser.md", "CHANGELOG.md", "SECURITY.md"):
             destination = Path(tmp) / file
             destination.parent.mkdir(exist_ok=True)
             shutil.copy2(file, destination)

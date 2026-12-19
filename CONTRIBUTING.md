@@ -63,3 +63,9 @@ python3 scripts/check-audio.py --native --serial
 Run `python3 scripts/check-metadata.py` with FFmpeg, ffprobe and mpg123 installed to test 24-bit and float files, all ID3 fields and exact decoded sample counts.
 
 The Audio decoders job runs both modes on Linux for pushes and pull requests. Both decoders must accept all 48 profiles. The job also builds the pinned 0.1.0 example with the same compiler and checks that every MP3 is byte-identical. Pass `--baseline PATH` to compare each MP3 with a previous build of the streaming example. See the [benchmark protocol](benchmarks/README.md) for speed, memory and quality measurements and the [release checklist](docs/releasing.md) for distribution.
+
+## Browser checks
+
+Follow the [browser build instructions](docs/browser.md) and run `node scripts/check-web.mjs` after building the release CLI. CI runs the WebAssembly module under Node, validates the gapless header against the native CLI and checks the decoded sample count and tone in each channel. It also uploads the tested static directory as `granule-web`.
+
+For UI changes, test choosing and dropping a WAV, switching between Original and MP3 during playback, downloading the result, changing the bitrate and cancelling an encode. Check invalid files, mono bitrate limits and a narrow viewport. Confirm the network log only contains requests for static assets and local blob URLs during encoding.

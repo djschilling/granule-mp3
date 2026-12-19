@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LGPL-2.0-or-later
+[package]
+name = "granule-wasm"
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.91"
+publish = false
+license = "LGPL-2.0-or-later"
+description = "Browser adapter for the serial Granule MP3 encoder"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+granule-mp3 = { path = ".." }
