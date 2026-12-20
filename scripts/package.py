@@ -46,6 +46,10 @@ def bundle(target, dist, package):
         shutil.copy2(binary, cli)
         if output(cli, "--version") != f"granule {version}":
             raise ValueError("CLI version does not match Cargo.toml")
+        # Exercise the actual release binary on every architecture before packaging.
+        usage = subprocess.check_output([cli], stdin=subprocess.DEVNULL, timeout=10)
+        if b"Usage: granule " not in usage:
+            raise ValueError("CLI without arguments did not show usage")
         pcm = bytes(1152 * 2)
         mp3 = subprocess.check_output(
             [cli, "--raw", "--rate", "48000", "--channels", "1", "-", "-"], input=pcm

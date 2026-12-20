@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+Released on 2026-12-20 · [CLI and source downloads](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.1) · [crates.io](https://crates.io/crates/granule-mp3/0.4.1) · [Rust API](https://docs.rs/granule-mp3/0.4.1/granule_mp3/)
+
+Running `granule` without arguments now prints the same help as `granule --help` and exits successfully. This lets installation checks launch the CLI without input files. Incomplete commands and invalid options still return an error.
+
+The encoder, Rust API and audio output are unchanged. The [npm package](https://www.npmjs.com/package/granule-mp3/v/0.4.0) stays at 0.4.0.
+
 ## 0.4.0
 
 Released on 2026-12-19 · [CLI and source downloads](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.0) · [crates.io](https://crates.io/crates/granule-mp3/0.4.0) · [npm](https://www.npmjs.com/package/granule-mp3/v/0.4.0) · [Rust API](https://docs.rs/granule-mp3/0.4.0/granule_mp3/)

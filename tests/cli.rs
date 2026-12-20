@@ -157,6 +157,27 @@ fn files_preserve_existing_output_and_clean_up_failed_encodes() {
 }
 
 #[test]
+fn no_arguments_shows_help_but_incomplete_commands_fail() {
+    let empty = cli().output().unwrap();
+    let help = cli().arg("--help").output().unwrap();
+    assert!(empty.status.success());
+    assert!(empty.stderr.is_empty());
+    assert_eq!(empty.stdout, help.stdout);
+    assert!(
+        String::from_utf8(empty.stdout)
+            .unwrap()
+            .contains("Usage: granule")
+    );
+
+    for arg in ["input.wav", "--raw", "--", "--unknown"] {
+        let result = cli().arg(arg).output().unwrap();
+        assert!(!result.status.success(), "{arg}");
+        assert!(result.stdout.is_empty(), "{arg}");
+        assert!(!result.stderr.is_empty(), "{arg}");
+    }
+}
+
+#[test]
 fn help_version_and_license_need_no_input() {
     for arg in ["--help", "--version", "--license"] {
         let result = cli().arg(arg).output().unwrap();

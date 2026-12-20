@@ -6,7 +6,7 @@ resolver = "3"
 
 [package]
 name = "granule-mp3"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 rust-version = "1.91"
 repository = "https://github.com/djschilling/granule-mp3"

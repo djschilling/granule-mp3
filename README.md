@@ -23,7 +23,7 @@ Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/
 | Library in a Rust project | `cargo add granule-mp3` |
 | [JavaScript and TypeScript](docs/browser.md#use-the-npm-package) in browsers and Node.js 22+ | `npm install granule-mp3` |
 
-[Granule 0.4.0](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.0) includes prebuilt binaries for macOS, Linux and Windows on ARM64 and x86-64. Homebrew downloads the matching binary on macOS and Linux. See the [usage guide](docs/usage.md#install-the-cli) to verify a download or install on Windows.
+[Granule 0.4.1](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.1) includes prebuilt binaries for macOS, Linux and Windows on ARM64 and x86-64. Homebrew downloads the matching binary on macOS and Linux. See the [usage guide](docs/usage.md#install-the-cli) to verify a download or install on Windows.
 
 Building from [crates.io](https://crates.io/crates/granule-mp3) requires Rust 1.91 or later. For existing Rust projects on 0.3, update the dependency to `granule-mp3 = "0.4"`. Upgrading from 0.1.0? See the [migration note](CHANGELOG.md#030) for the new error variant.
 
@@ -45,7 +45,7 @@ To add a title and gapless playback information, use the following options. Prog
 granule --progress --stats --gapless --title "Episode 1" interview.wav episode.mp3
 ```
 
-Run `granule --help` for options and `granule --license` for license terms. See the [usage guide](docs/usage.md) for FFmpeg, streaming and error handling.
+Run `granule` or `granule --help` for options and `granule --license` for license terms. See the [usage guide](docs/usage.md) for FFmpeg, streaming and error handling.
 
 ## Use the library
 

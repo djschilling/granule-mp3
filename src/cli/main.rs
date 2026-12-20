@@ -78,6 +78,10 @@ fn number(args: &mut impl Iterator<Item = OsString>, name: &str) -> Result<u32> 
 
 fn parse() -> Result<Option<Options>> {
     let mut args = env::args_os().skip(1);
+    if args.len() == 0 {
+        println!("{HELP}");
+        return Ok(None);
+    }
     let mut paths = Vec::new();
     let (mut raw, mut serial) = (false, false);
     let (mut rate, mut channels) = (None, None);

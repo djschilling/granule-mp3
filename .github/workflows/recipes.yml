@@ -94,6 +94,11 @@ jobs:
           winget settings --enable LocalManifestFiles
           winget install --manifest $manifest --scope user --silent --disable-interactivity
           $env:PATH = "$env:LOCALAPPDATA\Microsoft\WinGet\Links;$env:PATH"
+          # Check the installed command with no arguments, as well as an actual encode.
+          $usage = granule
+          if ($LASTEXITCODE -ne 0 -or -not ($usage -match '^Usage: granule ')) {
+            throw "Running granule without arguments must succeed and show usage"
+          }
           if ((granule --version) -ne "granule $env:VERSION") { throw "Unexpected Granule version" }
           [IO.File]::WriteAllBytes("$PWD/silence.pcm", [byte[]]::new(2304))
           granule --raw --rate 48000 --channels 1 silence.pcm out.mp3
