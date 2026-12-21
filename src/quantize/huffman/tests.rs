@@ -79,7 +79,7 @@ fn escape_tables_charge_linbits_for_both_values() {
 }
 
 // Slow oracle for long blocks. Charge each slice independently, including
-// the shortened last region, with the original traversal and pruning order.
+// the shortened last region, without assuming monotone costs.
 fn scalar_layout(x: &[u16; 576], bands: &[usize]) -> Layout {
     let end = x
         .as_chunks::<2>()
@@ -132,16 +132,9 @@ fn scalar_layout(x: &[u16; 576], bands: &[usize]) -> Layout {
     }
     for i in 1..n.saturating_sub(1).min(17) {
         let prefix = scalar(&x[..bands[i]]);
-        if prefix.bits + tails[n - 1].bits() >= best.bits {
-            break;
-        }
         let last = (i + 8).min(n - 1);
-        let least = tails[last..n].iter().map(|s| s.bits()).min().unwrap();
         for j in i + 1..=last {
             let middle = scalar(&x[bands[i]..bands[j]]);
-            if prefix.bits + middle.bits + least >= best.bits {
-                break;
-            }
             let candidate =
                 tails[j].layout(prefix, middle, [bands[i], bands[j]], [i - 1, j - i - 1]);
             if candidate.bits < best.bits {
@@ -286,4 +279,27 @@ fn sparse_high_pairs_skip_zero_bands_and_keep_quad_alignment() {
             assert!((used.count1_end - used.ends[2]).is_multiple_of(4));
         }
     }
+}
+
+#[test]
+fn shifting_the_last_pair_can_make_an_earlier_split_cheaper() {
+    // Synthetic regression for FLAME #5. The old cutoff at band 8
+    // discarded the 101-bit split at band 7 and kept a 102-bit layout.
+    let bands = crate::Config::new(48000, crate::Channels::Mono, 80)
+        .unwrap()
+        .band_edges(Block::Long);
+    let mut x = [0; 576];
+    for i in [12, 20, 31, 32] {
+        x[i] = 1;
+    }
+    x[34] = 2;
+    for group in x[38..110].as_chunks_mut::<8>().0 {
+        group[0] = 1;
+        group[6] = 1;
+    }
+    let result = layout(&x, Block::Long, bands);
+    assert_eq!(result.bits, 101);
+    assert_eq!(result.ends, [12, 30, 36]);
+    assert_eq!(result.count1_end, 112);
+    assert_eq!(result, scalar_layout(&x, bands));
 }

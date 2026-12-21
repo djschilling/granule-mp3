@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of LAME util.c, modified 2026-12-18. See NOTICE.md.
+// Rust port of LAME util.c, modified 2026-12-21. See NOTICE.md.
 //! Streaming downsampling with LAME's Blackman-windowed sinc filter.
 use crate::Config;
 use std::f64::consts::PI;
@@ -85,11 +85,46 @@ impl Downsampler {
         crate::cpu::dispatch(|| self.filter_ready(n));
     }
 
+    // A single phase means an integer rate ratio. Process four windows
+    // together so LLVM can interleave independent FMA chains without
+    // changing the accumulation order within any output sample.
+    #[inline(always)]
+    fn integer_windows<const N: usize>(&mut self, ready: usize) {
+        let stride = (self.input / self.output) as usize;
+        let rate = u64::from(self.output);
+        let mut start = (self.position / rate) as usize;
+        let samples = self.history.as_chunks::<N>().0;
+        let taps = &self.filters[0];
+        while start + 3 * stride < ready {
+            let windows =
+                [0, 1, 2, 3].map(|i| samples[start + i * stride..].first_chunk::<33>().unwrap());
+            let mut sum = [[0.0; N]; 4];
+            for (i, &weight) in taps.iter().enumerate() {
+                for (out, window) in sum.iter_mut().zip(windows) {
+                    for (dst, sample) in out.iter_mut().zip(window[i]) {
+                        *dst = sample.mul_add(weight, *dst);
+                    }
+                }
+            }
+            self.pcm.extend_from_slice(sum.as_flattened());
+            start += 4 * stride;
+        }
+        self.position = start as u64 * rate;
+    }
+
     #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn filter_ready(&mut self, n: usize) {
         let length = if self.filters.len() == 1 { 33 } else { 32 };
         let rate = u64::from(self.output);
         let ready = (self.history.len() / n).saturating_sub(length - 1);
+        if length == 33 {
+            if n == 1 {
+                self.integer_windows::<1>(ready);
+            } else {
+                self.integer_windows::<2>(ready);
+            }
+        }
+        // Handle fractional phases and the last one to three whole windows.
         while self.position / rate < ready as u64 {
             let start = (self.position / rate) as usize * n;
             let phase =
@@ -122,6 +157,38 @@ impl Downsampler {
 mod tests {
     use super::*;
     use crate::Channels::{Mono, Stereo};
+
+    #[test]
+    fn integer_windows_match_scalar_fma_including_partial_batches() {
+        for channels in [Mono, Stereo] {
+            let n = channels.count();
+            for rate in [88200, 96000, 144000, 176400, 192000] {
+                let cfg = Config::for_input(rate, channels, 80).unwrap();
+                let stride = (rate / cfg.sample_rate()) as usize;
+                for frames in 37..41 {
+                    let mut filter = Downsampler::new(cfg).unwrap();
+                    let len = (frames - 1) * stride + 1;
+                    let samples: Vec<_> = (0..len * n).map(|i| (i * 19337 + 83) as i16).collect();
+                    let mut padded = vec![0; HALF * n];
+                    padded.extend_from_slice(&samples);
+                    padded.resize((len + 2 * HALF) * n, 0);
+                    let mut expected = Vec::new();
+                    for start in (0..len).step_by(stride) {
+                        for ch in 0..n {
+                            let mut value = 0.0;
+                            for (i, &weight) in filter.filters[0].iter().enumerate() {
+                                let x = padded[(start + i) * n + ch];
+                                value = f32::from(x).mul_add(weight, value);
+                            }
+                            expected.push(value);
+                        }
+                    }
+                    filter.convert(&samples, true);
+                    assert_eq!(filter.pcm, expected);
+                }
+            }
+        }
+    }
 
     #[test]
     fn exact_clock_and_chunk_independence() {

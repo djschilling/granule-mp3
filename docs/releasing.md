@@ -28,7 +28,7 @@ Direct pushes to `main` are allowed. The [branch settings](https://github.com/dj
 
 - A manual run of [Package Granule](https://github.com/djschilling/granule-mp3/actions/workflows/packages.yml) on `main` builds test artifacts only. Run `gh workflow run packages.yml --ref main` to test without creating a tag or draft.
 - Pushing a new tag in the form `vX.Y.Z` builds the same artifacts and creates an **unpublished GitHub draft**. The tag and source commit are public. Use the exact tested commit. Never move a published tag.
-- Each platform builds a portable CLI, runs the Rust tests and checks a short PCM encode. The assembly job verifies the executable architecture, version, commit, links and checksums. Homebrew installs the staged archives on all four Mac and Linux targets. WinGet validates both Windows entries and installs the x64 ZIP from a local server. Only the job that creates the draft has write access.
+- Each platform builds a portable CLI, runs the Rust tests and checks a short PCM encode. The assembly job verifies the executable architecture, version, commit, links and checksums. Homebrew installs the staged archives on all four Mac and Linux targets. The Windows jobs set `RUSTFLAGS=-Ctarget-feature=+crt-static` for the release CLI. The assembly job inspects both ZIPs for dynamic MSVC imports. WinGet validates the manifests and installs each ZIP on its native architecture from a local server. Only the job that creates the draft has write access.
 - The combined `granule-distribution` artifact lasts seven days. It includes a Cargo package, release notes, draft Homebrew and WinGet recipes and `ARTIFACT_SHA256SUMS`. These extras stay out of the release downloads.
 
 From the extracted Actions artifact, run `shasum -a 256 -c ARTIFACT_SHA256SUMS` on macOS or `sha256sum -c ARTIFACT_SHA256SUMS` on Linux. For the public downloads, `SHA256SUMS` lists the six CLI archives and the source archive. On Windows use `Get-FileHash`.
@@ -45,7 +45,7 @@ Check that the draft points to the tag and contains six unsigned CLI archives (A
 
 ## Homebrew and WinGet
 
-Publishing a GitHub release triggers [Test published packages](https://github.com/djschilling/granule-mp3/actions/workflows/recipes.yml). To repeat the checks, run the workflow manually on a revision whose Cargo version matches the public release. The workflow downloads the source and all six CLI archives, verifies them against `SHA256SUMS` and runs `python scripts/package.py recipes`. It validates the local manifests on Windows, installs the CLI, encodes a sample and uninstalls it.
+Publishing a GitHub release triggers [Test published packages](https://github.com/djschilling/granule-mp3/actions/workflows/recipes.yml). To repeat the checks, run the workflow manually on a revision whose Cargo version matches the public release. The workflow downloads the source and all six CLI archives, verifies them against `SHA256SUMS` and runs `python scripts/package.py recipes`. It validates the local manifests on Windows x64 and ARM64, installs the native CLI, checks startup, encodes a sample and uninstalls it. Check both jobs before using the recipes.
 
 Download the successful run's `granule-recipes-X.Y.Z` artifact within 30 days. Use these files for distribution. A new build of the same version can have different checksums.
 

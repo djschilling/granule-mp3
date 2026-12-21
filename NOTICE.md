@@ -12,14 +12,15 @@ The software comes without warranty, including any implied warranty of merchanta
 
 ## Source and changes
 
-- [FLAME at revision 1a4f065](https://github.com/marcoarment/flame/tree/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d) contains Forecast's modifications to [LAME](https://lame.sourceforge.io/), based on LAME 4.1 beta 1, SVN revision 7153. The [FLAME license declaration](https://github.com/marcoarment/flame/blob/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d/README.md#license) covers the LAME library and FLAME modifications.
+- [FLAME at revision 7f495df](https://github.com/marcoarment/flame/tree/7f495df1fab3872e51bdd28ddcdc6dec3a5777c1) contains Forecast's modifications to [LAME](https://lame.sourceforge.io/), based on LAME 4.1 beta 1, SVN revision 7153. The [FLAME license declaration](https://github.com/marcoarment/flame/blob/7f495df1fab3872e51bdd28ddcdc6dec3a5777c1/README.md#license) covers the LAME library and FLAME modifications.
+- On 2026-12-21 the Granule contributors adapted [BashfulBits' Huffman search fix](https://github.com/marcoarment/flame/pull/5) and optimized integer-ratio resampling in Rust, taking inspiration from [sayrer's FLAME performance work](https://github.com/marcoarment/flame/pull/1).
 - On 2026-12-19 the Granule contributors added CPU feature detection and specialized builds of the same Rust arithmetic for x86-64. The dispatcher checks AVX2 and FMA before entering the accelerated routines.
 - On 2026-12-18 the Granule contributors adapted the C encoder to safe Rust, including input resampling, the filterbank, MDCT, psychoacoustics, stereo processing, reservoir, planning, quantization, Huffman tables and bitstream writer. The port changes data layout, numerical kernels, memory reuse and scheduling. It adds Rust streaming and parallel interfaces.
 - The development workspace fetches and builds C sources separately. It also instruments a local copy for comparison tests. No C library is bundled with the native encoder. The two MP3 test fixtures encode a deterministic synthetic signal. The benchmark recordings and speech synthesis output are excluded from the repository.
 
 ## Upstream notices
 
-The following notices refer to files in the [pinned libmp3lame source tree](https://github.com/marcoarment/flame/tree/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d/lame/libmp3lame). Copyright remains with the respective authors.
+The following notices refer to files in the [pinned libmp3lame source tree](https://github.com/marcoarment/flame/tree/7f495df1fab3872e51bdd28ddcdc6dec3a5777c1/lame/libmp3lame). Copyright remains with the respective authors.
 
 | Source | Copyright |
 |---|---|
@@ -39,7 +40,7 @@ The following notices refer to files in the [pinned libmp3lame source tree](http
 
 ## FFT and Hartley transform
 
-The following notices are reproduced verbatim from FLAME's [fft.c](https://github.com/marcoarment/flame/blob/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d/lame/libmp3lame/fft.c#L1-L39) and [fft_pvt.h](https://github.com/marcoarment/flame/blob/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d/lame/libmp3lame/fft_pvt.h#L1-L7). They describe the upstream implementations and their history. See [LICENSING.md](LICENSING.md) for the scope of the Rust port and the outstanding review.
+The following notices are reproduced verbatim from FLAME's [fft.c](https://github.com/marcoarment/flame/blob/7f495df1fab3872e51bdd28ddcdc6dec3a5777c1/lame/libmp3lame/fft.c#L1-L39) and [fft_pvt.h](https://github.com/marcoarment/flame/blob/7f495df1fab3872e51bdd28ddcdc6dec3a5777c1/lame/libmp3lame/fft_pvt.h#L1-L7). They describe the upstream implementations and their history. See [LICENSING.md](LICENSING.md) for the scope of the Rust port and the outstanding review.
 
 ```text
 /*

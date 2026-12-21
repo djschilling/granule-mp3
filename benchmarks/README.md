@@ -1,6 +1,6 @@
 # MP3 encoding benchmarks
 
-See the [current comparison with FLAME 1a4f065](flame-1a4f065/README.md) for updated timings, audio quality and reproduction steps. The measurements below use the previous FLAME revision 28370fe. The archived MP3 hashes apply only to that version of the encoder.
+See the [current comparison with FLAME 7f495df](flame-7f495df/README.md) for updated timings, audio quality and reproduction steps. The measurements below use the previous FLAME revision 28370fe. The archived MP3 hashes apply only to that version of the encoder.
 
 The [runtime CPU detection benchmarks](x86-dispatch/README.md) compare the previous and current Rust builds with the pinned C reference on the same hosts. They use the six generated inputs from the [original cross-platform measurements](platforms/README.md). You can repeat them without downloading audio.
 
@@ -101,7 +101,7 @@ python3 scripts/compare-parallel.py --in-memory --rounds 18
 
 The first run downloads audio and writes results under `target/comparison/`. Use `target/comparison/venv/bin/python scripts/compare.py --quality-only` to rescore existing files. For a paired comparison, save both executables before changing the encoder. Rebuild the examples after your edits using the same compiler options.
 
-The remaining historical commands require builds that reproduce the archived MP3 bytes. Use the [current benchmark commands](flame-1a4f065/README.md#reproduce-the-main-and-additional-sets) for this checkout.
+The remaining historical commands require builds that reproduce the archived MP3 bytes. Use the [current benchmark commands](flame-7f495df/README.md#reproduce) for this checkout.
 
 ```sh
 before=$(mktemp -d "$PWD/target/baseline.XXXXXX")

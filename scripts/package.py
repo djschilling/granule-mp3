@@ -62,10 +62,11 @@ def bundle(target, dist, package):
             destination.parent.mkdir(exist_ok=True)
             shutil.copy2(file, destination)
         commit = output("git", "rev-parse", "HEAD")
+        flags = "Environment: RUSTFLAGS=-Ctarget-feature=+crt-static\n" if windows else ""
         (Path(tmp) / "BUILD.txt").write_text(
             f"Granule {version}\n{package['repository']}/tree/{commit}\n"
             f"Source archive: {prefix}-source.tar.gz\n"
-            f"Build: cargo build --release --locked --offline --bin granule\n\n{compiler}\n",
+            f"{flags}Build: cargo build --release --locked --offline --bin granule\n\n{compiler}\n",
             encoding="utf-8",
         )
         shutil.make_archive(str(dist / f"{prefix}-{host}"), "zip" if windows else "gztar", tmp)

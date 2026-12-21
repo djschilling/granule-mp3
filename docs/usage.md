@@ -1,6 +1,6 @@
 # Encoding audio
 
-This guide covers Granule 0.4.1. See the guides for [0.3.0](https://github.com/djschilling/granule-mp3/blob/v0.3.0/docs/usage.md) and [0.1.0](https://github.com/djschilling/granule-mp3/blob/v0.1.0/docs/usage.md) for earlier releases.
+This guide covers Granule 0.4.2. See the guides for [0.3.0](https://github.com/djschilling/granule-mp3/blob/v0.3.0/docs/usage.md) and [0.1.0](https://github.com/djschilling/granule-mp3/blob/v0.1.0/docs/usage.md) for earlier releases.
 
 The [browser demo](browser.md) offers a local alternative for WAV input with bitrate selection and gapless playback.
 
@@ -23,7 +23,7 @@ With Rust 1.91 or later, run `cargo install granule-mp3 --locked` to install the
 
 ### Prebuilt binaries
 
-On Windows x64 or ARM64, use the ZIP while the [WinGet submission](https://github.com/microsoft/winget-pkgs/pull/510879) is under review.
+The Windows release binaries link the MSVC runtime statically. They do not require a separate Visual C++ Redistributable installation. On x64 or ARM64, use the ZIP while the [WinGet submission](https://github.com/microsoft/winget-pkgs/pull/510879) is under review.
 
 To use a prebuilt binary, download the archive for your system and `SHA256SUMS` from the [GitHub release](https://github.com/djschilling/granule-mp3/releases/latest). The binaries are unsigned. Compare the SHA-256 hash of the archive with the entry for its exact filename before extracting it.
 
@@ -133,7 +133,7 @@ Use `granule_mp3::inspect(config, &mp3)` on a complete tag-free recording to che
 
 ## Run the examples from source
 
-Extract `granule-0.4.1-source.tar.gz` from [the 0.4.1 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.1). Run these commands from the directory containing `Cargo.toml` with your own input files. The streaming example expects 48 kHz mono PCM in signed 16-bit little-endian format.
+Extract `granule-0.4.2-source.tar.gz` from [the 0.4.2 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.2). Run these commands from the directory containing `Cargo.toml` with your own input files. The streaming example expects 48 kHz mono PCM in signed 16-bit little-endian format.
 
 ```sh
 cargo run --release --locked --example encode_wav -- episode.wav > episode.mp3

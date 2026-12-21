@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.2
+
+Released on 2026-12-21 · [CLI and source downloads](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.2) · [crates.io](https://crates.io/crates/granule-mp3/0.4.2) · [Rust API](https://docs.rs/granule-mp3/0.4.2/granule_mp3/)
+
+- The Windows x64 and ARM64 downloads now link the MSVC runtime statically. Both architectures have native WinGet installation tests.
+- Granule checks every legal long-block Huffman region split, following [BashfulBits' fix for FLAME](https://github.com/marcoarment/flame/pull/5). This can change the encoded bytes for some inputs. The C reference is now [FLAME 7f495df](https://github.com/marcoarment/flame/commit/7f495df1fab3872e51bdd28ddcdc6dec3a5777c1).
+- Integer-ratio downsampling processes four output samples per channel together while preserving the original arithmetic order. This speeds up serial encoding of high-rate inputs such as 96 kHz recordings.
+
+The Rust API and CLI options are unchanged. The [npm package](https://www.npmjs.com/package/granule-mp3/v/0.4.0) remains at 0.4.0.
+
 ## 0.4.1
 
 Released on 2026-12-20 · [CLI and source downloads](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.1) · [crates.io](https://crates.io/crates/granule-mp3/0.4.1) · [Rust API](https://docs.rs/granule-mp3/0.4.1/granule_mp3/)

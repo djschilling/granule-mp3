@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-18. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-21. LGPL-2.0-or-later. See NOTICE.md.
 //! Huffman costs and coding decisions. Based on FLAME fq_band_bits and fq_huff_bits_ex, and
 //! LAME takehiro.c (Takehiro Tominaga). LGPL-2.0-or-later.
 use super::{Block, lengths::*};
@@ -728,7 +728,6 @@ fn layout_at(x: &[u16; 576], block: Block, bands: &[usize], big: usize, end: usi
     let mut best = normal.tail.bits;
     let mut tail_bits = [0; 23];
     let mut shifted = [false; 23];
-    let mut min_tail = [usize::MAX; 24];
     let mut max = RegionRule::default();
     for k in (2..n).rev() {
         max = max.max(costs.rules[k]);
@@ -752,33 +751,23 @@ fn layout_at(x: &[u16; 576], block: Block, bands: &[usize], big: usize, end: usi
             }
         }
         tail_bits[k] = bits;
-        min_tail[k] = bits.min(min_tail[k + 1]);
     }
     let first_max = costs.rules[..i].iter().copied().max().unwrap();
     let second_max = costs.rules[i..j].iter().copied().max().unwrap();
     best += costs.bits(0, i, first_max) + costs.bits(i, j, second_max);
     let mut winner = (i, j, first_max, second_max, false);
-    // Mirror FLAME's pruning as well as its tie order. When moving a pair
-    // into count1 eliminates an entire region the tail cost can be
-    // nonmonotone, so exhaustive search need not give the same layout.
+    // A longer region can switch to a cheaper family. Moving a pair into
+    // count1 can also change the final region cost non-monotonically.
+    // Check every legal split in FLAME's tie order (at most 16 x 8).
     let mut prefix_max = RegionRule::default();
     for i in 1..(n - 1).min(17) {
         prefix_max = prefix_max.max(costs.rules[i - 1]);
         let prefix = costs.bits(0, i, prefix_max);
-        if prefix + min_tail[n - 1] >= best {
-            break;
-        }
         let last = (i + 8).min(n - 1);
-        if prefix + min_tail[last] >= best {
-            continue;
-        }
         let mut middle_max = RegionRule::default();
         for j in i + 1..=last {
             middle_max = middle_max.max(costs.rules[j - 1]);
             let middle = costs.bits(i, j, middle_max);
-            if prefix + middle + min_tail[last] >= best {
-                break;
-            }
             let bits = prefix + middle + tail_bits[j];
             if bits < best {
                 best = bits;

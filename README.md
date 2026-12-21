@@ -23,7 +23,7 @@ Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/
 | Library in a Rust project | `cargo add granule-mp3` |
 | [JavaScript and TypeScript](docs/browser.md#use-the-npm-package) in browsers and Node.js 22+ | `npm install granule-mp3` |
 
-[Granule 0.4.1](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.1) includes prebuilt binaries for macOS, Linux and Windows on ARM64 and x86-64. Homebrew downloads the matching binary on macOS and Linux. See the [usage guide](docs/usage.md#install-the-cli) to verify a download or install on Windows.
+[Granule 0.4.2](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.2) includes prebuilt binaries for macOS, Linux and Windows on ARM64 and x86-64. Homebrew downloads the matching binary on macOS and Linux. See the [usage guide](docs/usage.md#install-the-cli) to verify a download or install on Windows.
 
 Building from [crates.io](https://crates.io/crates/granule-mp3) requires Rust 1.91 or later. For existing Rust projects on 0.3, update the dependency to `granule-mp3 = "0.4"`. Upgrading from 0.1.0? See the [migration note](CHANGELOG.md#030) for the new error variant.
 
@@ -96,15 +96,15 @@ The CLI downsamples higher rates automatically. In Rust, use `Config::for_input`
 
 Granule checks for AVX2 and FMA at runtime on x86-64. Compatible CPUs use both for signal analysis, resampling and quantization. Other CPUs use the portable implementation. The [dispatcher](https://github.com/djschilling/granule-mp3/blob/main/src/cpu.rs) contains the encoder's only unsafe block, a call following both feature checks. The audio kernels use safe Rust.
 
-The table sums the median encoding times for 13 in-memory cases on an Apple M5 Pro. Throughput is relative to FLAME for the same workload.
+The table sums the median encoding times for 21 in-memory speech and music cases on an Apple M5 Pro. Throughput is relative to FLAME for the same workload.
 
 | Encoder | Total time | Relative throughput |
 |---|---:|---:|
-| FLAME (C, one thread) | 947.9 ms | 1.00× |
-| Granule (Rust, one thread) | 935.0 ms | 1.01× |
-| Granule (Rust, four threads) | 469.2 ms | 2.02× |
+| FLAME (C, one thread) | 1,553.5 ms | 1.00× |
+| Granule (Rust, one thread) | 1,544.6 ms | 1.01× |
+| Granule (Rust, four threads) | 743.4 ms | 2.09× |
 
-Results depend on the input, hardware and build flags. The [benchmark report](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/flame-1a4f065/README.md) includes individual timings and audio quality measurements. The [cross-platform comparison](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/x86-dispatch/README.md) measures the effect of CPU detection against the previous build and FLAME.
+Results depend on the input, hardware and build flags. The [benchmark report](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/flame-7f495df/README.md) includes individual timings and audio quality measurements. The [cross-platform comparison](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/x86-dispatch/README.md) measures the effect of CPU detection against the previous build and FLAME.
 
 To run the native tests and open the API documentation, clone the repository and run
 
@@ -121,7 +121,7 @@ cargo doc --no-deps --open
 
 The encoding algorithms and tuning come from two upstream projects.
 
-- **[Marco Arment](https://github.com/marcoarment)** published the source to Forecast's encoder as [FLAME](https://github.com/marcoarment/flame). Granule follows FLAME's podcast presets, perceptual weighting, rate–distortion search and 48-frame lookahead. The [original C implementation](https://github.com/marcoarment/flame/tree/1a4f0656f9f3759c3ede49cbb3b6e82d6f810f2d) is also the reference for our tests.
+- **[Marco Arment](https://github.com/marcoarment)** published the source to Forecast's encoder as [FLAME](https://github.com/marcoarment/flame). Granule follows FLAME's podcast presets, perceptual weighting, rate–distortion search and 48-frame lookahead. The [original C implementation](https://github.com/marcoarment/flame/tree/7f495df1fab3872e51bdd28ddcdc6dec3a5777c1) is also the reference for our tests.
 - **[LAME](https://lame.sourceforge.io/) and its contributors** built the MP3 encoder that FLAME extends. Granule draws on their filterbank, transforms, psychoacoustic model, Huffman tables and bitstream writer. [NOTICE.md](NOTICE.md) credits the authors of the individual components.
 
 Our thanks also go to [FFmpeg](https://ffmpeg.org/) and [mpg123](https://www.mpg123.de/) for the decoders we test against, and to [ViSQOL](https://github.com/google/visqol) and its [Python port](https://github.com/talker93/visqol-python) for the audio quality tests.

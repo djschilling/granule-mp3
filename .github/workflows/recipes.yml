@@ -15,7 +15,17 @@ permissions:
 
 jobs:
   recipes:
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            arch: x64
+          - os: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    env:
+      ARCH: ${{ matrix.arch }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,7 +77,7 @@ jobs:
               }
             }
             Expand-Archive "$env:RUNNER_TEMP/$deps" "$env:RUNNER_TEMP/deps"
-            $dependencies = (Get-ChildItem "$env:RUNNER_TEMP/deps/x64/*.appx").FullName
+            $dependencies = (Get-ChildItem "$env:RUNNER_TEMP/deps/$env:ARCH/*.appx").FullName
             Add-AppxPackage -Path "$env:RUNNER_TEMP/$bundle" -DependencyPath $dependencies
           }
           $client = winget --version
@@ -92,7 +102,7 @@ jobs:
             Invoke-WebRequest http://127.0.0.1:8086/SHA256SUMS -MaximumRetryCount 10 -RetryIntervalSec 1 | Out-Null
           }
           winget settings --enable LocalManifestFiles
-          winget install --manifest $manifest --scope user --silent --disable-interactivity
+          winget install --manifest $manifest --architecture $env:ARCH --scope user --silent --disable-interactivity
           $env:PATH = "$env:LOCALAPPDATA\Microsoft\WinGet\Links;$env:PATH"
           # Check the installed command with no arguments, as well as an actual encode.
           $usage = granule
@@ -108,7 +118,7 @@ jobs:
           winget uninstall --name Granule --exact --source winget --silent --disable-interactivity
           if (Get-Command granule -ErrorAction SilentlyContinue) { throw "Granule still installed" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !inputs.preview }}
+        if: ${{ !inputs.preview && matrix.arch == 'x64' }}
         with:
           name: granule-recipes-${{ env.VERSION }}
           path: target/dist/recipes/
