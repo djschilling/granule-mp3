@@ -7,14 +7,14 @@ use std::io::{self, Read, Write};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [hz, channels, kbps] = args.as_slice() else {
-        return Err("usage: encode <44100|48000> <1|2> <kbps> < in.s16le > out.mp3".into());
+        return Err("usage: encode <input-hz> <1|2> <kbps> < in.s16le > out.mp3".into());
     };
     let channels = match channels.as_str() {
         "1" => Channels::Mono,
         "2" => Channels::Stereo,
         _ => return Err("expected 1 or 2 channels".into()),
     };
-    let config = Config::new(hz.parse()?, channels, kbps.parse()?)?;
+    let config = Config::for_input(hz.parse()?, channels, kbps.parse()?)?;
     let mut encoder = Encoder::new(config)?;
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();

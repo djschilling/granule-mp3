@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-18. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-21. LGPL-2.0-or-later. See NOTICE.md.
 // Adapted from LAME/FLAME psymodel.c. See mod.rs for attribution.
 use super::{Block, Mask, Profile};
 
@@ -268,6 +268,14 @@ impl Layout {
             parts,
             edges: edges(Block::Long),
             short_edges: edges(Block::Short),
+        }
+    }
+
+    pub fn advance_silence(&self, history: &mut [[[f32; 2]; 64]]) {
+        for channel in history {
+            for pair in &mut channel[..self.parts.len()] {
+                *pair = [0., pair[0]];
+            }
         }
     }
 

@@ -112,6 +112,41 @@ impl Downsampler {
         self.position = start as u64 * rate;
     }
 
+    #[inline]
+    fn phase(&self, position: u64, rate: u64) -> usize {
+        (((position % rate) * (self.filters.len() - 1) as u64 + rate / 2) / rate) as usize
+    }
+
+    // The fractional clock picks a separate filter for each window.
+    // Interleave eight independent accumulators, keeping the tap order
+    // and phase rounding of the single-window tail below.
+    #[inline(always)]
+    fn fractional_windows<const N: usize>(&mut self, ready: usize) {
+        let step = u64::from(self.input);
+        let rate = u64::from(self.output);
+        let samples = self.history.as_chunks::<N>().0;
+        while (self.position + 7 * step) / rate < ready as u64 {
+            let windows = [0, 1, 2, 3, 4, 5, 6, 7].map(|i| {
+                let pos = self.position + i * step;
+                let start = (pos / rate) as usize;
+                (
+                    samples[start..].first_chunk::<32>().unwrap(),
+                    &self.filters[self.phase(pos, rate)],
+                )
+            });
+            let mut sum = [[0.0; N]; 8];
+            for i in 0..32 {
+                for (out, (window, taps)) in sum.iter_mut().zip(windows) {
+                    for (dst, sample) in out.iter_mut().zip(window[i]) {
+                        *dst = sample.mul_add(taps[i], *dst);
+                    }
+                }
+            }
+            self.pcm.extend_from_slice(sum.as_flattened());
+            self.position += 8 * step;
+        }
+    }
+
     #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn filter_ready(&mut self, n: usize) {
         let length = if self.filters.len() == 1 { 33 } else { 32 };
@@ -123,13 +158,15 @@ impl Downsampler {
             } else {
                 self.integer_windows::<2>(ready);
             }
+        } else if n == 1 {
+            self.fractional_windows::<1>(ready);
+        } else {
+            self.fractional_windows::<2>(ready);
         }
-        // Handle fractional phases and the last one to three whole windows.
+        // At most three integer or seven fractional windows remain.
         while self.position / rate < ready as u64 {
             let start = (self.position / rate) as usize * n;
-            let phase =
-                ((self.position % rate) * (self.filters.len() - 1) as u64 + rate / 2) / rate;
-            let taps = &self.filters[phase as usize][..length];
+            let taps = &self.filters[self.phase(self.position, rate)][..length];
             let samples = &self.history[start..start + length * n];
             if n == 1 {
                 self.pcm.push(
@@ -185,6 +222,49 @@ mod tests {
                     }
                     filter.convert(&samples, true);
                     assert_eq!(filter.pcm, expected);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fractional_windows_match_scalar_phase_and_fma_order() {
+        for channels in [Mono, Stereo] {
+            let n = channels.count();
+            for rate in [44101, 46000, 48001, 50000, 100000, 191999] {
+                let cfg = Config::for_input(rate, channels, 96).unwrap();
+                let mut filter = Downsampler::new(cfg).unwrap();
+                let output = u64::from(cfg.sample_rate());
+                let phases = (filter.filters.len() - 1) as u64;
+                let input: Vec<_> = (0..997 * n).map(|i| (i * 19337 + 83) as i16).collect();
+                let mut padded = vec![0; (HALF - 1) * n];
+                padded.extend_from_slice(&input);
+                padded.extend(vec![0; HALF * n]);
+                let mut expected = Vec::new();
+                let mut pos = 0;
+                while pos / output < 997 {
+                    let start = (pos / output) as usize;
+                    let phase = ((pos % output) * phases + output / 2) / output;
+                    for ch in 0..n {
+                        let mut value = 0.;
+                        for (i, &w) in filter.filters[phase as usize][..32].iter().enumerate() {
+                            value = f32::from(padded[(start + i) * n + ch]).mul_add(w, value);
+                        }
+                        expected.push(value);
+                    }
+                    pos += u64::from(rate);
+                }
+                // Vary the number of scalar windows after the last group of eight.
+                for size in 41..49 {
+                    let mut actual = Vec::new();
+                    for chunk in input.chunks(size * n) {
+                        filter.convert(chunk, false);
+                        actual.extend_from_slice(&filter.pcm);
+                    }
+                    filter.convert(&[] as &[i16], true);
+                    actual.extend_from_slice(&filter.pcm);
+                    assert!(actual == expected, "{rate} Hz, {n} channels, chunk {size}");
+                    filter = Downsampler::new(cfg).unwrap();
                 }
             }
         }

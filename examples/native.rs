@@ -12,16 +12,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let serial = args.last().is_some_and(|s| s == "--serial");
     let [hz, channels, kbps] = &args[..args.len() - usize::from(serial)] else {
-        return Err(
-            "usage: native <44100|48000> <1|2> <kbps> [--serial] < in.s16le > out.mp3".into(),
-        );
+        return Err("usage: native <input-hz> <1|2> <kbps> [--serial] < in.s16le > out.mp3".into());
     };
     let channels = match channels.as_str() {
         "1" => Channels::Mono,
         "2" => Channels::Stereo,
         _ => return Err("expected 1 or 2 channels".into()),
     };
-    let config = Config::new(hz.parse()?, channels, kbps.parse()?)?;
+    let config = Config::for_input(hz.parse()?, channels, kbps.parse()?)?;
     stream::encode(
         config,
         serial,

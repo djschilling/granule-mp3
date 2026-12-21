@@ -65,7 +65,7 @@ With the Rust target above, Node.js 22+ and npm installed, run the following in 
 node scripts/check-npm.mjs
 ```
 
-Install the generated tarball in a separate project with `npm install /path/to/target/npm/granule-mp3-0.4.2.tgz`.
+Install the generated tarball in a separate project with `npm install /path/to/target/npm/granule-mp3-0.5.0.tgz`.
 
 ## Use the standalone demo module
 

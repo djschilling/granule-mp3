@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-18. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-21. LGPL-2.0-or-later. See NOTICE.md.
 // Adapted from fq_build, fq_quant_band and fq_quant_air_c1. LGPL-2.0-or-later.
 mod kernel;
 
@@ -18,6 +18,7 @@ pub(super) struct Profile {
     fine: f32,
     pub air_target: f32,
     high_profile: bool,
+    initial_candidates: usize,
 }
 
 impl Profile {
@@ -46,6 +47,13 @@ impl Profile {
                 _ => 0.0,
             },
             high_profile: config.high_profile(),
+            // Higher bitrates sample deeper tables. Reserve whole groups
+            // of four plus silence, up to the original 64 slots.
+            initial_candidates: match rate {
+                ..=40 => 1 + 10 * 4,
+                41..=64 => 1 + 13 * 4,
+                _ => MAX_STEPS,
+            },
         }
     }
 
@@ -172,6 +180,13 @@ pub(super) struct Position {
 }
 
 pub(super) const MAX_STEPS: usize = 64;
+// Only maxima <= 2 admit extra variants. The scaled peak at step one
+// is at least 0.5945 and grows by 2^(3/16) per step. At step 16 it
+// already exceeds 4. A lower-clamped zero has only one step available.
+const INDEXED_STEPS: usize = 16;
+// Recycled tables retain their capacity. Grow by three groups at a
+// time so a single deep probe does not double it for the whole stream.
+const EXTRA_CANDIDATES: usize = 3 * 4;
 // Limit speculation to the common prefix. Keep step zero for silence.
 pub(super) const PREFIX: usize = 21;
 // The widest MPEG-1 band is the final 48 kHz long band.
@@ -246,7 +261,7 @@ pub(super) struct Table {
     pub powers: Box<[f32]>,
     air_energy: f32,
     candidates: Vec<Candidate>,
-    ends: [u8; MAX_STEPS],
+    ends: [u8; INDEXED_STEPS],
     peak: f32,
     pub can_extend: bool,
     pub active: usize,
@@ -305,12 +320,23 @@ impl Table {
         &self.candidates
     }
 
+    // Beyond the indexed prefix every step has exactly one candidate.
+    // Count backwards from the current end, including after truncation.
+    fn start_of_step(&self, k: usize) -> usize {
+        if k == 0 {
+            0
+        } else if k <= INDEXED_STEPS {
+            self.ends[k - 1] as usize
+        } else {
+            self.candidates.len() - self.active + k
+        }
+    }
+
     pub fn step(&self, k: usize) -> Option<&[Candidate]> {
         if k >= self.active {
             return None;
         }
-        let start = if k == 0 { 0 } else { self.ends[k - 1] as usize };
-        Some(&self.candidates[start..self.ends[k] as usize])
+        Some(&self.candidates[self.start_of_step(k)..self.start_of_step(k + 1)])
     }
 
     // Normal rounding is also used for adjacent scales during final
@@ -455,7 +481,7 @@ impl Table {
                 std::mem::take(&mut old.candidates),
             )
         } else {
-            (Box::default(), Vec::with_capacity(MAX_STEPS))
+            (Box::default(), Vec::with_capacity(p.initial_candidates))
         };
         candidates.clear();
         let data = &b.spectrum;
@@ -475,7 +501,7 @@ impl Table {
             powers,
             air_energy: p.air_target * energy,
             candidates,
-            ends: [1; MAX_STEPS],
+            ends: [1; INDEXED_STEPS],
             peak,
             can_extend: false,
             active: 1,
@@ -505,7 +531,7 @@ impl Table {
 
     fn has_next(&self, steps: &Factors) -> bool {
         let s = self.zero - self.active as i32;
-        self.active < self.ends.len()
+        self.active < MAX_STEPS
             && s >= MIN_STEP
             && self.peak * steps[(s - MIN_STEP) as usize].1 <= 8190.0
     }
@@ -538,7 +564,7 @@ impl Table {
             let mut depth = self.active;
             for (k, &wave) in waveform[..self.active].iter().enumerate().skip(1) {
                 let v = if self.metric.blend == 0. {
-                    self.candidates[self.ends[k - 1] as usize].distortion
+                    self.candidates[self.start_of_step(k)].distortion
                 } else {
                     wave
                 };
@@ -555,8 +581,8 @@ impl Table {
             depth
         };
         if depth < self.active {
+            self.candidates.truncate(self.start_of_step(depth));
             self.active = depth;
-            self.candidates.truncate(usize::from(self.ends[depth - 1]));
             self.can_extend = true;
         }
     }
@@ -634,6 +660,9 @@ impl Table {
             let mut make = |score: kernel::Score, rounding| {
                 // Store the two raw sums until measure_batch converts
                 // them in place, keeping variants in insertion order.
+                if self.candidates.len() == self.candidates.capacity() {
+                    self.candidates.reserve_exact(EXTRA_CANDIDATES);
+                }
                 self.candidates.push(Candidate {
                     bits: score.bits,
                     distortion: score.noise,
@@ -673,7 +702,11 @@ impl Table {
                 }
             }
             // At most three options per step, hence fewer than 256 total.
-            self.ends[k] = self.candidates.len() as u8;
+            if k < INDEXED_STEPS {
+                self.ends[k] = self.candidates.len() as u8;
+            } else {
+                debug_assert!(max > 2);
+            }
             active = k + 1;
             // The stop test always uses pure waveform distortion.
             if let Some(row) = &mut record {
@@ -707,6 +740,10 @@ impl Table {
         self.active = active;
         let n = self.candidates.len();
         let padded = begin + (n - begin).next_multiple_of(4);
+        // Padding alone can also trigger a reallocation.
+        if padded > self.candidates.capacity() {
+            self.candidates.reserve_exact(EXTRA_CANDIDATES);
+        }
         self.candidates.resize(padded, Candidate::default());
         p.measure_batch(m, &mut self.candidates[begin..]);
         self.candidates.truncate(n);
@@ -959,6 +996,11 @@ mod tests {
                     kernel::quantize(&powers, inv, adj, &mut q);
                 }
                 let row = t.step(k).unwrap();
+                assert!(!row.is_empty());
+                assert!(row.iter().all(|c| usize::from(c.selection.k) == k));
+                if k >= INDEXED_STEPS {
+                    assert_eq!(row.len(), 1);
+                }
                 for (i, c) in row.iter().enumerate() {
                     let expected = if i == 0 {
                         &q
@@ -1105,6 +1147,18 @@ mod tests {
             }
         }
         assert!(resumed && stopped);
+    }
+
+    #[test]
+    fn unindexed_steps_cannot_offer_wide_or_fill_rounding() {
+        let adj = ADJ.first_chunk().unwrap();
+        for zero in MIN_STEP + INDEXED_STEPS as i32..=MAX_STEP {
+            // Use a conservative lower bound, including rounding at the
+            // first non-silent step. Every subsequent inverse is larger.
+            let peak = 0.5945f32.next_down() / factors(zero - 1).1;
+            let bound = peak * factors(zero - INDEXED_STEPS as i32).1;
+            assert!(kernel::maxima(bound, adj).0 > 2, "zero={zero}");
+        }
     }
 
     #[test]

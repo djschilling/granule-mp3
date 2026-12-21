@@ -1,6 +1,8 @@
 # MP3 encoding benchmarks
 
-See the [current comparison with FLAME 7f495df](flame-7f495df/README.md) for updated timings, audio quality and reproduction steps. The measurements below use the previous FLAME revision 28370fe. The archived MP3 hashes apply only to that version of the encoder.
+See the [0.5.0 development measurements](v0.5.0/README.md) for per-change timings, peak memory and byte comparisons with 0.4.2 and FLAME.
+
+See the [0.4.2 comparison with FLAME 7f495df](flame-7f495df/README.md) for updated timings, audio quality and reproduction steps. The measurements below use the previous FLAME revision 28370fe. The archived MP3 hashes apply only to that version of the encoder.
 
 The [runtime CPU detection benchmarks](x86-dispatch/README.md) compare the previous and current Rust builds with the pinned C reference on the same hosts. They use the six generated inputs from the [original cross-platform measurements](platforms/README.md). You can repeat them without downloading audio.
 

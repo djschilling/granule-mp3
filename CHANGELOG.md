@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+- Reduce lookahead memory by reserving fewer quantization candidates per band and storing fewer step offsets. All 64 steps remain available.
+- Skip FFT and masking calculations for completely silent windows while preserving block transitions and masking history.
+- Process eight fractional-rate resampling windows together, preserving the original tap order.
+
+The encoder API and CLI options are unchanged. The streaming examples now accept input rates above 48 kHz for comparisons with FLAME.
+
 ## 0.4.2
 
 Released on 2026-12-21 · [CLI and source downloads](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.2) · [crates.io](https://crates.io/crates/granule-mp3/0.4.2) · [Rust API](https://docs.rs/granule-mp3/0.4.2/granule_mp3/)

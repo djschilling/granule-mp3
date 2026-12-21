@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-18. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-21. LGPL-2.0-or-later. See NOTICE.md.
 //! Streaming MPEG-1 psychoacoustic analysis for FLAME's CBR profiles.
 //! Adapted from LAME/FLAME psymodel.c, LGPL-2.0-or-later.
 //! Copyright Mark Taylor (1999-2000), Naoki Shibata (2001-2002),
@@ -240,6 +240,53 @@ impl Model {
         );
         let short = attacks.iter().any(|a| a.short);
         let (block, next) = attack::transition(self.previous, short);
+        let mut pending = if source.iter().all(|&x| x == 0.) {
+            self.silent_masks()
+        } else {
+            self.masks(pcm, short)
+        };
+        for (i, a) in attacks.iter().enumerate() {
+            a.preecho(&mut pending.short[i], &self.pending.short[i]);
+        }
+        self.previous = next;
+        let old = std::mem::replace(&mut self.pending, pending);
+        let masks = if block == Block::Short {
+            old.short
+        } else {
+            old.long
+        };
+        let mut entropy = [0.; 4];
+        if n == 2 {
+            for (dst, m) in entropy.iter_mut().zip(&masks) {
+                *dst = hearing::entropy(m, block, self.mask_scale);
+            }
+        }
+        Decision {
+            block,
+            masks,
+            side_fraction: old.side_fraction,
+            entropy,
+            loudness: old.loudness,
+        }
+    }
+
+    // A completely silent FFT window has zero energy and thresholds in
+    // every partition, even during a block transition. Advance the long
+    // masking history exactly once. Attack detection, delayed decisions
+    // and the overlapping filterbank still run on their normal schedule.
+    fn silent_masks(&mut self) -> Pending {
+        self.long.advance_silence(&mut self.history);
+        let count = self.partitions.len();
+        Pending {
+            long: vec![vec![Mask::default(); 22]; count],
+            short: vec![vec![Mask::default(); 39]; count],
+            loudness: 0.,
+            side_fraction: 0.,
+        }
+    }
+
+    fn masks(&mut self, pcm: &[[f32; 1024]], short: bool) -> Pending {
+        let n = pcm.len();
         let bins = self.fft.energy(pcm, 0);
         let loudness = self.hearing.loudness(&bins, n);
         let side_fraction = if n == 2 {
@@ -307,37 +354,11 @@ impl Model {
                 }
             }
         }
-        for (i, a) in attacks.iter().enumerate() {
-            a.preecho(&mut small[i], &self.pending.short[i]);
-        }
-        self.previous = next;
-
-        let old = std::mem::replace(
-            &mut self.pending,
-            Pending {
-                long,
-                side_fraction,
-                short: small,
-                loudness,
-            },
-        );
-        let masks = if block == Block::Short {
-            old.short
-        } else {
-            old.long
-        };
-        let mut entropy = [0.; 4];
-        if n == 2 {
-            for (dst, m) in entropy.iter_mut().zip(&masks) {
-                *dst = hearing::entropy(m, block, self.mask_scale);
-            }
-        }
-        Decision {
-            block,
-            masks,
-            side_fraction: old.side_fraction,
-            entropy,
-            loudness: old.loudness,
+        Pending {
+            long,
+            short: small,
+            loudness,
+            side_fraction,
         }
     }
 
@@ -480,5 +501,48 @@ impl Model {
             frames.push(self.frame(&mut Buffers::default()));
         }
         frames
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Channels;
+
+    #[test]
+    fn silent_window_matches_full_analysis_across_block_transitions() {
+        for channels in [Channels::Mono, Channels::Stereo] {
+            for hz in [44100, 48000] {
+                let config = Config::new(hz, channels, 96).unwrap();
+                let mut fast = Model::new(config);
+                let mut full = Model::new(config);
+                let signal: [[f32; 1024]; 2] = std::array::from_fn(|ch| {
+                    std::array::from_fn(|i| ((i * (59 + ch) % 211) as f32 - 105.) * 10.)
+                });
+                let zero = [[0.; 1024]; 2];
+                let n = channels.count();
+                for block in [Block::Long, Block::Start, Block::Short, Block::Stop] {
+                    fast.previous = block;
+                    full.previous = block;
+                    for short in [false, true] {
+                        for model in [&mut fast, &mut full] {
+                            model.masks(&signal[..n], short);
+                        }
+                        let a = fast.silent_masks();
+                        let b = full.masks(&zero[..n], short);
+                        assert_eq!(fast.history, full.history);
+                        assert_eq!(a.long, b.long);
+                        assert_eq!(a.short, b.short);
+                        assert_eq!(a.loudness, b.loudness);
+                        assert_eq!(a.side_fraction, b.side_fraction);
+                        // Stale scratch partitions must not leak into the next window.
+                        let a = fast.masks(&signal[..n], !short);
+                        let b = full.masks(&signal[..n], !short);
+                        assert_eq!(a.long, b.long);
+                        assert_eq!(a.short, b.short);
+                    }
+                }
+            }
+        }
     }
 }
