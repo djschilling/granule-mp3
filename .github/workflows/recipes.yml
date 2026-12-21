@@ -78,7 +78,8 @@ jobs:
             }
             Expand-Archive "$env:RUNNER_TEMP/$deps" "$env:RUNNER_TEMP/deps"
             $dependencies = (Get-ChildItem "$env:RUNNER_TEMP/deps/$env:ARCH/*.appx").FullName
-            Add-AppxPackage -Path "$env:RUNNER_TEMP/$bundle" -DependencyPath $dependencies
+            # Windows 11 widgets can hold the old runtime open on the disposable ARM runner.
+            Add-AppxPackage -Path "$env:RUNNER_TEMP/$bundle" -DependencyPath $dependencies -ForceApplicationShutdown
           }
           $client = winget --version
           Write-Host "WinGet $client"
