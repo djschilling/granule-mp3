@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-18. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
 // Adapted from fq_set_lambda, fqi_search and fq_realize. LGPL-2.0-or-later.
 use super::{
     Block, Error, Frame, UnitTable,
@@ -170,7 +170,7 @@ impl Row {
         // The suffix can stream directly into the remaining cost slots.
         let dst = &mut self.costs[dense..self.active];
         for (i, (c, v)) in tail.iter().zip(dst).enumerate() {
-            let cost = lambda.mul_add(c.bits as f32 + c.penalty, c.distortion);
+            let cost = lambda.mul_add(c.effective_bits, c.distortion);
             *v = if cost < none { cost } else { none };
             if cost < best {
                 step = i + dense;
@@ -230,8 +230,8 @@ impl Row {
         let width = 1 << (L - 1);
         let len = lanes + 4 * (width - 1);
         let [buffer, other] = scratch;
-        let mut next = &mut other[..len];
-        let mut prices = &mut buffer[..len];
+        let next = &mut other[..len];
+        let prices = &mut buffer[..len];
         prices.fill(none);
         let offset = self.zero - top;
         let src = offset.max(0) as usize;
@@ -252,12 +252,23 @@ impl Row {
                 }
             }
         }
-        for level in 1..L {
+
+        // A level doubles the number of scalefactors considered per gain.
+        // Fixed shifts and slice lengths let the compiler vectorize each
+        // reduction. Alternate the two buffers so the input stays intact.
+        #[inline(always)]
+        fn extend<const N: usize, const L: usize>(
+            level: usize,
+            prices: &[f32],
+            next: &mut [f32],
+            sums: &mut Sums<N, L>,
+            pre: &mut Option<(&mut Sums<N, L>, usize)>,
+        ) {
             // Complete the narrow scale before replacing the old minima.
             for i in 0..N {
                 sums[0][level][i] += min_cost(prices[i], prices[i + 2]);
             }
-            if let Some((other, shift)) = &mut pre {
+            if let Some((other, shift)) = pre.as_mut() {
                 let off = 2 * *shift;
                 let row = &prices[off..off + N + 2];
                 for i in 0..N {
@@ -267,21 +278,36 @@ impl Row {
             // Separate input and output allow SIMD even at the shortest
             // shift. Only the prefix needed by the next level is written.
             let shift = 4 << (level - 1);
-            let n = lanes + 4 * (width - (1 << level));
+            let n = prices.len() - 4 * ((1 << level) - 1);
             for i in 0..n {
                 next[i] = min_cost(prices[i], prices[i + shift]);
             }
-            std::mem::swap(&mut prices, &mut next);
+
             for i in 0..N {
-                sums[1][level][i] += prices[i];
+                sums[1][level][i] += next[i];
             }
-            if let Some((other, shift)) = &mut pre {
+            if let Some((other, shift)) = pre.as_mut() {
                 let off = 4 * *shift;
-                let row = &prices[off..off + N];
+                let row = &next[off..off + N];
                 for i in 0..N {
                     other[1][level][i] += row[i];
                 }
             }
+        }
+        // The unscaled band uses only level zero. SLEN permits at most
+        // four extra levels in the first group and three in the second.
+        const { assert!(L >= 1 && L <= 5) }
+        if L > 1 {
+            extend(1, prices, next, sums, &mut pre);
+        }
+        if L > 2 {
+            extend(2, next, prices, sums, &mut pre);
+        }
+        if L > 3 {
+            extend(3, prices, next, sums, &mut pre);
+        }
+        if L > 4 {
+            extend(4, next, prices, sums, &mut pre);
         }
     }
 }

@@ -4,6 +4,13 @@
 
 - Reduce lookahead memory by reserving fewer quantization candidates per band and storing fewer step offsets. All 64 steps remain available.
 - Skip FFT and masking calculations for completely silent windows while preserving block transitions and masking history.
+- Skip filterbank, MDCT and band processing during sustained digital silence once both transform histories have drained.
+- Choose the quantization scoring loop once per band to skip unnecessary envelope and penalty calculations.
+- Reuse the rounded sum of Huffman bits and the energy penalty across quantization price probes.
+- Use the known coefficient range to count Huffman bits when building quantization tables. Batch one more rate-distortion probe when the table depth stays unchanged.
+- Speed up the global gain search by evaluating each scalefactor width with fixed offsets, preserving all candidate choices and ties.
+- Accumulate distortion and energy penalties during final coefficient reconstruction and simplify the bounds of the exhaustive Huffman region search.
+- Avoid repeated price searches on frames with no active bands. Parallel workers can forward their zero costs without waiting for a price.
 - Process eight fractional-rate resampling windows together, preserving the original tap order.
 
 The encoder API and CLI options are unchanged. The streaming examples now accept input rates above 48 kHz for comparisons with FLAME.

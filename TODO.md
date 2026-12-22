@@ -1,4 +1,62 @@
-# Follow-up work
+# Granule roadmap
 
-- [x] Investigate the Intel Mac slowdown and check the new x86-64 path against the portable MP3 output. See the [paired benchmarks](benchmarks/x86-dispatch/README.md) and [original measurements](benchmarks/platforms/README.md).
-- [ ] Repeat the paired comparison on an idle physical Intel Mac and profile serial encoding there. The hosted runner shares CPU resources with other workloads.
+## 0.5.0 · Performance, streaming and podcast workflows
+
+Keep the native encoder in Rust with no external crates or C dependencies. Preserve the 48-frame lookahead and compare MP3 bytes against 0.4.2 on the same platform. Optional metadata may change the file header. The audio frames must stay identical.
+
+**Prioritize encoding time.** Compare every optimization with its immediate parent in both modes. Reject a repeatable slowdown for a small memory saving. Keep memory as a secondary metric and report regressions, noise and workload-specific effects.
+
+### 1. Speed up the encoder
+
+- [x] Skip silent FFT windows and batch fractional resampling. See the [first measurements](benchmarks/v0.5.0/README.md).
+- [x] Skip filterbank, MDCT and band processing during sustained digital silence once both transform histories have drained. Check impulses, short pauses and stream boundaries.
+- [x] Select the scoring loop once per band based on the envelope and penalty flags. Preserve rounding at both thresholds. See the [final comparison](benchmarks/v0.5.0/README.md#candidate-scoring-and-final-comparison).
+- [x] Profile worker waits and skip redundant price searches and synchronization for empty frames. See the [isolated benchmarks](benchmarks/v0.5.0/README.md#quantization-and-worker-scheduling).
+- [x] Measure final quantization separately on active frames. [Refinement time fell by 1.03%](benchmarks/v0.5.0/README.md#final-quantization-in-the-serial-solver), with no measurable change in total serial time.
+- [x] Specialize the global gain and scalefactor search by bit width. [Search time fell by 13.25%](benchmarks/v0.5.0/README.md#global-gain-and-scalefactor-search) on the M5 Pro.
+- [x] Cache the effective bit cost of each quantization candidate. [Pricing took 6.91% less time](benchmarks/v0.5.0/README.md#pricing-quantization-candidates) on the M5 Pro. Whole-file timing remained inconclusive.
+- [x] Specialize pair costs during table construction and reuse the spare price lane when sampling the rate-distortion curve. [Isolated timings](benchmarks/v0.5.0/README.md#quantization-tables-and-rate-distortion-curves) fell by 0.37% and 3.15% respectively on the M5 Pro.
+- [ ] Reduce total serial time further on active frames. A separate coefficient refinement thread and a larger worker queue did not consistently improve throughput. Keep reservoir decisions, calibration and feedback in order.
+- [ ] Measure the crossover between serial and parallel encoding for short clips. Consider automatic selection for inputs of known length, retaining explicit mode selection.
+- [x] Investigate the Intel Mac slowdown and compare runtime CPU dispatch with portable output. See the [paired benchmarks](benchmarks/x86-dispatch/README.md) and [original measurements](benchmarks/platforms/README.md).
+- [ ] Repeat the paired comparison on an idle physical Intel Mac and profile serial encoding there. Hosted runners share CPU resources.
+
+On the M5 Pro, aim for in-memory throughput of 1.10× serial and 2.30× parallel compared with single-threaded FLAME. These are exploratory targets.
+
+### 2. Reduce lookahead memory without slowing down encoding
+
+- [x] Reserve candidates by bitrate and narrow the step index.
+- [x] Evaluate pooling live quantization candidates during lookahead. [Rejected the copying approach](benchmarks/v0.5.0/README.md#candidate-pool) because it slowed parallel encoding. Revisit only if the solver can read shared storage directly.
+- [ ] Reduce recurring allocations on block changes and measure allocation counts after startup. Check silence, transients, long streams and high bitrates separately.
+
+Explore peak RSS below 8 MiB serial and 9 MiB parallel on the same corpus if throughput holds.
+
+### 3. Simplify Rust integration
+
+- [ ] Add a one-shot PCM helper and a streaming adapter for `std::io::Write`. Handle short writes and surface errors during finalization.
+- [ ] Provide output size bounds for input blocks and `finish` in both modes. Test the final burst at 128–320 kbit/s, including the reservoir and parallel queue. See [FLAME issue 7](https://github.com/marcoarment/flame/issues/7).
+- [ ] Expose the shared WAV reader and accept separate left and right PCM slices in addition to interleaved audio.
+
+### 4. Support live PCM in JavaScript
+
+- [ ] Accept `Int16Array`, `Float32Array` and Web Audio `AudioBuffer` input. Allow incremental input and output without a seekable WAV file.
+- [ ] Add a module worker example and local microphone recording with MP3 export to the browser demo. Keep microphone access opt-in and support cancellation.
+
+### 5. Improve podcast and CLI workflows
+
+- [ ] Add optional ID3v2.4 cover art (APIC), chapter markers (CHAP and CTOC) and podcast metadata. Validate tags in independent readers.
+- [ ] Support batch encoding, machine-readable statistics via `--stats-json` and RF64 WAV inputs larger than 4 GiB. Keep binary stdout clean and document Info frame limits.
+
+### 6. Verify before release
+
+- [ ] Benchmark each optimization independently against its parent, 0.4.2 and the [pinned FLAME revision](reference/REVISION). Separate end-to-end memory and time from in-memory throughput.
+- [ ] Check serial and parallel byte identity, all CBR profiles, chunk boundaries, high-rate PCM, gapless trim and independent decoding. Repeat on ARM64, x86-64 and WebAssembly where supported.
+- [ ] Run the Rust, CLI, browser and npm suites, including installation from packaged artifacts. Update the changelog and usage examples.
+
+## Later exploration
+
+- VBR and ABR, a C-compatible API, native FFmpeg integration and Python bindings.
+- GPU experiments only if CPU profiling suggests enough parallel work to offset transfer and startup costs.
+- Psychoacoustic changes in a separate quality study with listening tests and new baselines.
+
+The [closed FLAME optimization PR](https://github.com/marcoarment/flame/pull/1) by sayrer inspired the memory and scheduling experiments. Its results are specific to that implementation and hardware.

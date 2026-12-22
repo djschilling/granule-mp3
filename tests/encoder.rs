@@ -100,6 +100,37 @@ fn parallel_matches_serial_across_feedback_and_flush_boundaries() {
 }
 
 #[test]
+fn parallel_resumes_after_pauses_that_span_the_lookahead() {
+    let config = Config::new(44100, Stereo, 80).unwrap();
+    let mut pcm = vec![0i16; 2 * N * (4 * DEFAULT_LOOKAHEAD + 3)];
+    for frame in [0, 47, 53, 54, 117, 129] {
+        let start = 2 * N * frame;
+        // Include one silent channel and a partly active final granule.
+        for (i, pair) in pcm[start..start + 2 * 617]
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
+            pair[frame % 2] = ((i * 43) % 31001) as i16;
+        }
+    }
+    let mut serial = Encoder::new(config);
+    let mut expected = Vec::new();
+    serial.push(&pcm, &mut expected).unwrap();
+    serial.finish(&mut expected).unwrap();
+    for chunk in [317, N, 7 * N] {
+        let mut parallel = Encoder::parallel(config).unwrap();
+        let mut actual = Vec::new();
+        for part in pcm.chunks(2 * chunk) {
+            parallel.push(part, &mut actual).unwrap();
+        }
+        parallel.finish(&mut actual).unwrap();
+        assert!(actual == expected, "{chunk} samples per channel");
+    }
+}
+
+#[test]
 fn parallel_streaming_lags_serial_by_four_frames_including_reservoir_output() {
     let config = Config::new(44100, Stereo, 96).unwrap();
     let mut serial = Encoder::new(config);

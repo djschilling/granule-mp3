@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-21. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
 //! Huffman costs and coding decisions. Based on FLAME fq_band_bits and fq_huff_bits_ex, and
 //! LAME takehiro.c (Takehiro Tominaga). LGPL-2.0-or-later.
 use super::{Block, lengths::*};
@@ -347,25 +347,30 @@ impl SmallCosts {
 
 // The band maximum is known before quantization, so each pair can
 // contribute to all eligible books as soon as its indices are available.
-pub(super) struct PairCosts {
+pub(super) struct PairCosts<const ESCAPE_BOOK: bool> {
     book: &'static [u64; 256],
     sum: u64,
     max: u16,
 }
 
-impl PairCosts {
+impl<const ESCAPE_BOOK: bool> PairCosts<ESCAPE_BOOK> {
     #[inline]
     pub fn new(max: u16) -> Self {
+        debug_assert_eq!(ESCAPE_BOOK, max > 15);
         Self {
-            book: BOOKS[family(max)],
+            book: if ESCAPE_BOOK {
+                &ESCAPE
+            } else {
+                BOOKS[family(max)]
+            },
             sum: 0,
             max,
         }
     }
 
     #[inline]
-    pub fn add<const ESCAPE: bool>(&mut self, a: u32, b: u32) {
-        let index = if ESCAPE {
+    pub fn add(&mut self, a: u32, b: u32) {
+        let index = if ESCAPE_BOOK {
             (a.min(15) << 4) | b.min(15)
         } else {
             (a << 4) | b
@@ -375,7 +380,14 @@ impl PairCosts {
 
     #[inline]
     pub fn bits(self) -> u16 {
-        choose(self.sum, family(self.max), self.max).bits as u16
+        if ESCAPE_BOOK {
+            choose(self.sum, 7, self.max).bits as u16
+        } else {
+            // Unused lanes repeat the first book. Only the cost is needed.
+            (self.sum as u16)
+                .min((self.sum >> 16) as u16)
+                .min((self.sum >> 32) as u16)
+        }
     }
 }
 
@@ -759,13 +771,16 @@ fn layout_at(x: &[u16; 576], block: Block, bands: &[usize], big: usize, end: usi
     // A longer region can switch to a cheaper family. Moving a pair into
     // count1 can also change the final region cost non-monotonically.
     // Check every legal split in FLAME's tie order (at most 16 x 8).
+    // Bound the entire search once. The middle region spans one to
+    // eight bands and must leave at least one band for the suffix.
+    assert!(n <= costs.rules.len());
     let mut prefix_max = RegionRule::default();
     for i in 1..(n - 1).min(17) {
         prefix_max = prefix_max.max(costs.rules[i - 1]);
         let prefix = costs.bits(0, i, prefix_max);
-        let last = (i + 8).min(n - 1);
+        let end = (i + 9).min(n);
         let mut middle_max = RegionRule::default();
-        for j in i + 1..=last {
+        for j in i + 1..end {
             middle_max = middle_max.max(costs.rules[j - 1]);
             let middle = costs.bits(i, j, middle_max);
             let bits = prefix + middle + tail_bits[j];

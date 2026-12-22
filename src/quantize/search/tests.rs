@@ -12,7 +12,9 @@ use crate::{
 // ends of the candidate table, pre-emphasis and the unscaled final band.
 fn check_minima<const N: usize, const L: usize>(pre: Option<usize>) {
     let mut scratch = [[f32::NAN; WIDTH]; 2];
-    for active in [2, 17, MAX_STEPS] {
+    // Reuse scratch across changing table lengths. An unwritten suffix
+    // from a previous level must never enter a later minimum.
+    for active in (2..=MAX_STEPS).rev() {
         let row = Row {
             zero: 190,
             active,
@@ -20,7 +22,7 @@ fn check_minima<const N: usize, const L: usize>(pre: Option<usize>) {
             optimum: Some(189),
             ..Row::EMPTY
         };
-        for top in [0, 129, 169, 190, 211, 255] {
+        for top in [0, 129, 169, 189, 190, 191, 211, 255] {
             let mut sums = [[[0.5; N]; L]; 2];
             if let Some(offset) = pre {
                 let mut regular = [[[0.; N]; L]; 2];
@@ -58,6 +60,55 @@ fn gain_lanes_match_exhaustive_scalefactors() {
     for offset in 0..=3 {
         check_minima::<LONG_LANES, 4>(Some(offset));
     }
+}
+
+#[test]
+fn last_scalefactor_can_win_at_every_level() {
+    // For gain 190, every extra scalefactor reaches a cheaper step.
+    // At width four and scale one the last choice is 60 steps away.
+    let row = Row {
+        zero: 190,
+        active: MAX_STEPS,
+        costs: std::array::from_fn(|i| (MAX_STEPS - i) as f32),
+        optimum: Some(190 - (MAX_STEPS - 1) as i32),
+        ..Row::EMPTY
+    };
+    let mut scratch = [[f32::NAN; WIDTH]; 2];
+    let mut sums = [[[0.; LONG_LANES]; 5]; 2];
+    row.accumulate(190, &mut scratch, &mut sums, None);
+    for (scale, levels) in sums.iter().enumerate() {
+        for (width, lanes) in levels.iter().enumerate() {
+            let last = ((1 << width) - 1) * (2 << scale);
+            assert_eq!(lanes[0], row.costs[last]);
+        }
+    }
+}
+
+#[test]
+fn equal_candidate_prices_keep_the_silent_step() {
+    let p = Profile::new(Config::new(44100, Channels::Stereo, 64).unwrap());
+    let pos = Position {
+        start: 418,
+        band: 21,
+        short: false,
+        last: true,
+        seed: 17,
+    };
+    let band = Band {
+        spectrum: (0..158).map(|i| i as f32 - 40.).collect(),
+        mask: 1e-6,
+        weight: 0.,
+        hole_cost: 0.,
+        envelope: 0.5,
+    };
+    let mut table = Table::new(&band, pos, &p).unwrap();
+    table.extend(0., &p);
+    assert!(table.active > 1);
+    let mut row = Row::EMPTY;
+    row.price(&table, 0.);
+    assert!(row.costs[..row.active].iter().all(|&cost| cost == 0.));
+    assert_eq!(row.optimum, None);
+    assert!(std::ptr::eq(table.best(0.), &table.candidates()[0]));
 }
 
 #[test]

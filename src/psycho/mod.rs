@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-21. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
 //! Streaming MPEG-1 psychoacoustic analysis for FLAME's CBR profiles.
 //! Adapted from LAME/FLAME psymodel.c, LGPL-2.0-or-later.
 //! Copyright Mark Taylor (1999-2000), Naoki Shibata (2001-2002),
@@ -137,6 +137,7 @@ struct Pending {
 }
 
 struct Decision {
+    silent_input: bool,
     entropy: [f32; 4],
     side_fraction: f32,
     block: Block,
@@ -167,6 +168,7 @@ pub struct Model {
     mask_scale: f32,
     pending: Pending,
     analysis: Analysis,
+    overlap_silent: bool,
     pcm: Vec<f32>,
     resampler: Option<crate::resample::Downsampler>,
 }
@@ -210,6 +212,7 @@ impl Model {
                 side_fraction: 0.,
             },
             analysis: Analysis::new(config),
+            overlap_silent: true,
             pcm: vec![0.; LEAD * channels],
             resampler: crate::resample::Downsampler::new(config),
         }
@@ -240,7 +243,8 @@ impl Model {
         );
         let short = attacks.iter().any(|a| a.short);
         let (block, next) = attack::transition(self.previous, short);
-        let mut pending = if source.iter().all(|&x| x == 0.) {
+        let silent_input = source.iter().all(|&x| x == 0.);
+        let mut pending = if silent_input {
             self.silent_masks()
         } else {
             self.masks(pcm, short)
@@ -262,6 +266,7 @@ impl Model {
             }
         }
         Decision {
+            silent_input,
             block,
             masks,
             side_fraction: old.side_fraction,
@@ -273,7 +278,7 @@ impl Model {
     // A completely silent FFT window has zero energy and thresholds in
     // every partition, even during a block transition. Advance the long
     // masking history exactly once. Attack detection, delayed decisions
-    // and the overlapping filterbank still run on their normal schedule.
+    // and the overlapping filterbank must still account for earlier input.
     fn silent_masks(&mut self) -> Pending {
         self.long.advance_silence(&mut self.history);
         let count = self.partitions.len();
@@ -384,12 +389,23 @@ impl Model {
         );
         self.hearing
             .update(decisions[0].loudness.max(decisions[1].loudness));
-        let mut spectra = Vec::with_capacity(2 * n);
-        self.analysis.frame(
-            &self.pcm[LEAD * n..(LEAD + SAMPLES_PER_FRAME) * n],
-            |g, _| decisions[g % 2].block,
-            &mut spectra,
-        );
+        // The two FFT windows cover every PCM sample in this frame.
+        // One full zero frame flushes the 528-sample polyphase delay in
+        // its first granule and the MDCT overlap in its second. Only then
+        // can the encoder omit both transforms and send empty bands.
+        // The public analysis API always returns the complete layout.
+        let silent = decisions[0].silent_input && decisions[1].silent_input;
+        let skip = self.defer_thresholds && self.overlap_silent && silent;
+        self.overlap_silent = silent;
+        let mut spectra = Vec::new();
+        if !skip {
+            spectra.reserve_exact(2 * n);
+            self.analysis.frame(
+                &self.pcm[LEAD * n..(LEAD + SAMPLES_PER_FRAME) * n],
+                |g, _| decisions[g % 2].block,
+                &mut spectra,
+            );
+        }
         let mut spectra = spectra.into_iter();
         let mut unit = 0;
         let granules = decisions.map(|mut d| {
@@ -406,11 +422,15 @@ impl Model {
                 .masks
                 .into_iter()
                 .map(|masks| {
-                    let bands: Vec<_> = spectra
-                        .next()
-                        .unwrap()
-                        .bands_reusing(config, buffers.spectra(unit))
-                        .collect();
+                    let bands: Vec<_> = if skip {
+                        Vec::new()
+                    } else {
+                        spectra
+                            .next()
+                            .unwrap()
+                            .bands_reusing(config, buffers.spectra(unit))
+                            .collect()
+                    };
                     unit += 1;
                     let (base_xmin, xmin) = if self.defer_thresholds {
                         (Vec::new(), Vec::new())
@@ -508,6 +528,31 @@ impl Model {
 mod tests {
     use super::*;
     use crate::Channels;
+
+    #[test]
+    fn only_omit_bands_after_both_transform_histories_are_clear() {
+        let config = Config::new(48000, Channels::Stereo, 96).unwrap();
+        let mut pcm = vec![0i16; (5 * SAMPLES_PER_FRAME + LEAD) * 2];
+        // Last sample of frame zero also lies in the next FFT window.
+        pcm[2 * SAMPLES_PER_FRAME - 1] = i16::MAX;
+        let fast = Model::for_encoder(config).push(&pcm).unwrap();
+        let full = Model::new(config).push(&pcm).unwrap();
+        assert_eq!(fast.len(), 5);
+        for (i, (a, b)) in fast.iter().zip(&full).enumerate() {
+            for (g, reference) in a.granules.iter().zip(&b.granules) {
+                for (ch, original) in g.channels.iter().zip(&reference.channels) {
+                    assert_eq!(ch.bands.is_empty(), i >= 3);
+                    assert!(!original.bands.is_empty());
+                    assert_eq!(ch.block, original.block);
+                    if ch.bands.is_empty() {
+                        assert!(original.bands.iter().flatten().all(|&x| x == 0.));
+                    } else {
+                        assert_eq!(ch.bands, original.bands);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn silent_window_matches_full_analysis_across_block_transitions() {

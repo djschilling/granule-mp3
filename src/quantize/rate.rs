@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-18. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
 // Adapted from fq_proxy_frame_batch and fq_frame_points. LGPL-2.0-or-later.
 use super::{Calibration, Curve, Error, UnitTable, band::Profile};
 use crate::planner::Point;
@@ -68,10 +68,10 @@ fn estimate(
 
 // The reference samples six half-octave steps in each direction and
 // then changes to two-octave steps. The first eight upward prices and
-// six downward prices use the same table depth as the center. A spare
-// lane pads this to four groups of four independent prices.
+// six downward prices use the same table depth as the center. Use the
+// last free lane for the ninth upward price if the table stays unchanged.
 const DISTANCES: [f64; 10] = [0.5, 1., 1.5, 2., 2.5, 3., 5., 7., 9., 11.];
-const UP: usize = 8;
+const UP: usize = 9;
 const DOWN: usize = 6;
 const CENTER: usize = UP + DOWN;
 const LANES: usize = 16;
@@ -128,7 +128,7 @@ impl Prices {
         } = *self;
         let options = band.candidates();
         let zero = &options[0];
-        let mut costs = lp.map(|l| l.mul_add(zero.penalty, zero.distortion));
+        let mut costs = lp.map(|l| l.mul_add(zero.effective_bits, zero.distortion));
         let mut rate = [0u32; LANES];
         let mut error = [zero.distortion; LANES];
         // Match Table::cost including both fused operations whenever
@@ -136,7 +136,7 @@ impl Prices {
         let capped = band.metric.penalty != 0. && lambda[UP - 1] > cap;
         for c in &options[1..] {
             let b = f32::from(c.bits);
-            let bp = b + c.penalty;
+            let bp = c.effective_bits;
             let d = c.distortion;
             for j in 0..LANES {
                 let v = if capped {
@@ -281,7 +281,9 @@ pub(super) fn sample(
             break;
         }
         let l2 = start + distance;
-        p = if start == cal.center && i < UP {
+        // Unlike the first eight probes, the ninth must see candidates
+        // added during the downward sweep. Reuse it only at the original depth.
+        p = if start == cal.center && i < UP && (i < UP - 1 || floor == start - 3.) {
             batch[i]?
         } else {
             estimate(units, l2, cal, false)?
@@ -330,6 +332,49 @@ mod tests {
     };
 
     #[test]
+    fn ninth_upward_probe_is_invalidated_by_deeper_tables() {
+        let profile = Profile::new(Config::new(48000, Channels::Mono, 64).unwrap());
+        let band = Band {
+            spectrum: vec![1.; 4],
+            mask: 1e-6,
+            weight: 1.,
+            hole_cost: 0.,
+            envelope: 0.,
+        };
+        let pos = Position {
+            start: 0,
+            band: 0,
+            short: false,
+            last: false,
+            seed: 1,
+        };
+        let mut units = [UnitTable {
+            block: Block::Long,
+            bands: vec![Table::new(&band, pos, &profile).unwrap()],
+        }];
+        let cal = Calibration {
+            center: 0.,
+            bit_scale: 1.,
+            distortion_scale: 1.,
+        };
+        // Make an accidental read observable even if the frontier would
+        // eventually discard the point. Keep all earlier probes in range.
+        let mut preview = Totals {
+            rate: [100; LANES],
+            error: [1.; LANES],
+        };
+        preview.rate[8] = 65536;
+        // At the smaller budget the downward sweep stops before extending.
+        assert!(matches!(
+            sample(&mut units, 50, 1024, cal, &profile, Some(&preview)),
+            Err(Error::Curve)
+        ));
+        let (_, _, _, floor) =
+            sample(&mut units, 100, 1024, cal, &profile, Some(&preview)).unwrap();
+        assert!(floor < cal.center - 3.);
+    }
+
+    #[test]
     fn every_price_matches_independent_candidate_selection() {
         let mut seed = 121u32;
         let mut saw_overflow = false;
@@ -374,7 +419,9 @@ mod tests {
                 .collect();
             for floor in [12., -7., -64.] {
                 extend(&mut units, floor, &profile);
-                for center in [-64., -30., -8., f64::from(profile.cap).log2(), 2., 64.] {
+                let cap = f64::from(profile.cap).log2();
+                // At cap - 8 only the ninth upward price exceeds the cap.
+                for center in [-64., -30., cap - 8., -8., cap, 2., 64.] {
                     for bit_scale in [0.01, 1.05, 10.] {
                         let cal = Calibration {
                             center,

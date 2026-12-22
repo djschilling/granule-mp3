@@ -42,6 +42,21 @@ def cases(folder, temp):
         yield dict(clip=name, hz="48000", channels=str(channels), kbps=str(rate)), path
 
 
+def long_pauses(folder, temp):
+    with CORPUS.open() as source:
+        expected = next(row["pcm_sha256"] for row in csv.DictReader(source) if row["clip"] == "speech")
+    speech = (folder / "speech.raw").read_bytes()
+    if sha256(speech).hexdigest() != expected:
+        raise ValueError("Unexpected speech PCM")
+    for name, data, channels, rate in (
+        ("silence120", bytes(48000 * 4 * 120), 2, 96),
+        ("pauses10", (speech + bytes(len(speech))) * 10, 1, 64),
+    ):
+        path = temp / (name + ".raw")
+        path.write_bytes(data)
+        yield dict(clip=name, hz="48000", channels=str(channels), kbps=str(rate)), path
+
+
 def benchmark(args, temp, writer):
     programs = [("flame", "C", args.flame, [])]
     for name, path in [("v042", args.baseline), *args.variant]:
@@ -50,7 +65,7 @@ def benchmark(args, temp, writer):
     count = len(programs)
     rounds = args.rounds or count
     output = temp / "output.mp3"
-    inputs = fractional_cases if args.fractional else cases
+    inputs = args.inputs
     for index, (row, path) in enumerate(inputs(args.pcm, temp)):
         profile = [row[k] for k in ("hz", "channels", "kbps")]
         label = [row["clip"], *profile]
@@ -86,7 +101,12 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--variant", nargs=2, metavar=("NAME", "BINARY"), action="append", required=True)
     parser.add_argument("--rounds", type=int)
-    parser.add_argument("--fractional", action="store_true", help="Run the separate resampling set")
+    parser.set_defaults(inputs=cases)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--fractional", dest="inputs", action="store_const", const=fractional_cases,
+                       help="Run the separate resampling set")
+    group.add_argument("--long-pauses", dest="inputs", action="store_const", const=long_pauses,
+                       help="Run 120 seconds of silence and ten speech/pause cycles")
     args = parser.parse_args()
     with TemporaryDirectory() as temp, args.output.open("w", newline="") as output:
         writer = csv.writer(output, lineterminator="\n")

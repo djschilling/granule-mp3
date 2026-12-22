@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-18. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
 // Coefficient RDOQ adapted from FLAME fq_rdoq_ex, LGPL-2.0-or-later.
 use super::{
     Block, Error, Frame, QuantizedFrame, QuantizedUnit, UnitTable,
@@ -116,6 +116,28 @@ struct Flip {
     updates: [(usize, State); 2],
 }
 
+// Reduce both components in band order, with the same starting
+// values as two independent f32 sums.
+#[derive(Clone, Copy)]
+struct Score {
+    distortion: f32,
+    penalty: f32,
+}
+
+impl Score {
+    fn empty() -> Self {
+        Self {
+            distortion: -0.,
+            penalty: -0.,
+        }
+    }
+
+    fn add(&mut self, state: State) {
+        self.distortion += state.d;
+        self.penalty += state.penalty;
+    }
+}
+
 struct Trial<'a> {
     tables: &'a [Table],
     profile: &'a Profile,
@@ -196,13 +218,16 @@ fn quad_edits(allowed: usize, fill: bool) -> impl Iterator<Item = usize> {
 }
 
 impl Trial<'_> {
-    fn cost(&self, bits: usize) -> f32 {
-        let d: f32 = self.states[..self.tables.len()].iter().map(|s| s.d).sum();
-        let pen: f32 = self.states[..self.tables.len()]
-            .iter()
-            .map(|s| s.penalty)
-            .sum();
-        d + self.lambda * bits as f32 + self.lp * pen
+    fn score(&self) -> Score {
+        let mut score = Score::empty();
+        for &state in &self.states[..self.tables.len()] {
+            score.add(state);
+        }
+        score
+    }
+
+    fn cost(&self, score: Score, bits: usize) -> f32 {
+        score.distortion + self.lambda * bits as f32 + self.lp * score.penalty
     }
 
     fn may_raise_zero(&self, i: usize) -> bool {
@@ -564,7 +589,7 @@ impl Trial<'_> {
             if !(0.26792127..1.7).contains(&peak) {
                 continue;
             }
-            let before = self.cost(layout.bits);
+            let before = self.cost(self.score(), layout.bits);
             let q = &mut self.q[t.range()];
             for (v, &power) in q.iter_mut().zip(powers) {
                 let x = power * inv;
@@ -590,7 +615,7 @@ impl Trial<'_> {
             }
             self.states[b] = State::new(t, self.profile, noise, eq, true);
             let next = huffman::layout(&self.q, Block::Long, edges);
-            if self.cost(next.bits) < before - 1e-7 {
+            if self.cost(self.score(), next.bits) < before - 1e-7 {
                 *layout = next;
                 end = end.max(t.range().end);
             } else {
@@ -614,27 +639,28 @@ fn refine(
     if layout.count1_end == 0 {
         return layout;
     }
-    let mut bands = [u8::MAX; 576];
-    let mut states = [State::default(); 39];
-    let mut scales = [(0., 0.); 39];
-    for (b, t) in table.bands.iter().enumerate() {
-        bands[t.range()].fill(b as u8);
-        scales[b] = factors(exponent(u, b));
-        states[b] = State::with_step(t, p, &u.lines[t.range()], scales[b].0);
-    }
     let mut work = Trial {
         tables: &table.bands,
         profile: p,
-        bands,
+        bands: [u8::MAX; 576],
         selections,
-        states,
-        factors: scales,
+        states: [State::default(); 39],
+        factors: [(0., 0.); 39],
         lambda,
         lp: lambda.min(p.cap),
         q,
     };
-    let original = work.cost(layout.bits);
-    u.distortion = work.states[..work.tables.len()].iter().map(|s| s.d).sum();
+    // Accumulate the original score during reconstruction.
+    let mut score = Score::empty();
+    for (b, t) in table.bands.iter().enumerate() {
+        work.bands[t.range()].fill(b as u8);
+        work.factors[b] = factors(exponent(u, b));
+        let state = State::with_step(t, p, &u.lines[t.range()], work.factors[b].0);
+        work.states[b] = state;
+        score.add(state);
+    }
+    let original = work.cost(score, layout.bits);
+    u.distortion = score.distortion;
     let mut start = 0;
     for (end, id) in layout.ends.into_iter().zip(layout.tables) {
         // The switched-block counter still holds LAME's cost-only alias
@@ -673,7 +699,8 @@ fn refine(
         work.rescue(end, edges, &mut next);
     }
     // Roll back unless the exact rate-distortion cost improved.
-    if work.cost(next.bits) < original {
+    let score = work.score();
+    if work.cost(score, next.bits) < original {
         for t in &table.bands {
             for ((q, &x), &v) in u.lines[t.range()]
                 .iter_mut()
@@ -684,7 +711,7 @@ fn refine(
             }
         }
         u.bits = u.bits - layout.bits + next.bits;
-        u.distortion = work.states[..work.tables.len()].iter().map(|s| s.d).sum();
+        u.distortion = score.distortion;
         next
     } else {
         layout
@@ -745,6 +772,27 @@ impl Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scores_match_separate_sums_in_band_order() {
+        // Adding the small terms together first would change the total.
+        let mut states = [State::default(); 39];
+        for (i, state) in states.iter_mut().enumerate() {
+            state.d = if i == 0 { 1. } else { f32::EPSILON / 2. };
+            state.penalty = if i == 6 { 2. } else { f32::EPSILON };
+        }
+        for n in [0, 21, 22, 36, 39] {
+            let bands = &states[..n];
+            let mut score = Score::empty();
+            for &state in bands {
+                score.add(state);
+            }
+            let d: f32 = bands.iter().map(|s| s.d).sum();
+            let penalty: f32 = bands.iter().map(|s| s.penalty).sum();
+            assert_eq!(score.distortion.to_bits(), d.to_bits());
+            assert_eq!(score.penalty.to_bits(), penalty.to_bits());
+        }
+    }
 
     #[test]
     fn quad_edits_keep_exhaustive_search_order() {

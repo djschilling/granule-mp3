@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-18. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
 //! Four independent spectral lines per block. Fixed-size arrays let LLVM
 //! vectorize the arithmetic on stable Rust without architecture intrinsics.
 //! Based on FLAME fq_quant_noise_fits_fast and fq_quant_band, LGPL-2.0-or-later.
@@ -292,8 +292,13 @@ impl<'a> Kernel<'a> {
     }
 
     #[inline]
-    fn pair<const ESCAPE: bool>(&self, costs: &mut huffman::PairCosts, a: u32, b: u32) -> [f32; 2] {
-        costs.add::<ESCAPE>(a, b);
+    fn pair<const ESCAPE: bool>(
+        &self,
+        costs: &mut huffman::PairCosts<ESCAPE>,
+        a: u32,
+        b: u32,
+    ) -> [f32; 2] {
+        costs.add(a, b);
         if ESCAPE {
             [a, b].map(|i| self.pow43[(i & 8191) as usize])
         } else {

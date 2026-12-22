@@ -41,6 +41,14 @@ fn scalar(x: &[u16]) -> Choice {
 
 #[test]
 fn packed_costs_match_scalar_books() {
+    fn candidate_bits<const ESCAPE: bool>(max: u16, values: &[u16]) -> usize {
+        let mut costs = PairCosts::<ESCAPE>::new(max);
+        for &[a, b] in values.as_chunks::<2>().0 {
+            costs.add(a.into(), b.into());
+        }
+        costs.bits().into()
+    }
+
     let mut seed = 7u32;
     for max in [
         0, 1, 2, 3, 4, 5, 6, 7, 8, 14, 15, 16, 17, 18, 19, 22, 23, 30, 31, 46, 47, 78, 79, 142,
@@ -59,6 +67,14 @@ fn packed_costs_match_scalar_books() {
             let slice = &x[..len];
             let (a, b) = (select(slice), scalar(slice));
             assert_eq!((a.bits, a.table), (b.bits, b.table), "max {max}, len {len}");
+            if max >= 3 && len != 0 {
+                let bits = if max > 15 {
+                    candidate_bits::<true>(max, slice)
+                } else {
+                    candidate_bits::<false>(max, slice)
+                };
+                assert_eq!(bits, b.bits, "max {max}, len {len}");
+            }
         }
     }
 }

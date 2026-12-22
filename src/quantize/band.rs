@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-21. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
 // Adapted from fq_build, fq_quant_band and fq_quant_air_c1. LGPL-2.0-or-later.
 mod kernel;
 
@@ -105,13 +105,32 @@ impl Profile {
 
     #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn measure_batch_inner(&self, m: &Metric, choices: &mut [Candidate]) {
+        // Both decisions are constant for an entire band. Specialize
+        // before entering the SIMD loop so waveform-only batches need
+        // neither the envelope square root nor the hole penalty log.
+        let penalty = m.penalty != 0. && !self.side;
+        let blend = m.blend != 0.;
+        match (penalty, blend) {
+            (false, false) => self.score_batch::<false, false>(m, choices),
+            (false, true) => self.score_batch::<false, true>(m, choices),
+            (true, false) => self.score_batch::<true, false>(m, choices),
+            (true, true) => self.score_batch::<true, true>(m, choices),
+        }
+    }
+
+    #[inline(always)]
+    fn score_batch<const PENALTY: bool, const BLEND: bool>(
+        &self,
+        m: &Metric,
+        choices: &mut [Candidate],
+    ) {
         // A padded slice of complete SIMD groups lets LLVM process
         // four independent candidates at once, including zero-noise lanes.
         debug_assert!(choices.len().is_multiple_of(4));
         for c in choices.as_chunks_mut::<4>().0.as_flattened_mut() {
-            let eq = c.penalty;
+            let eq = c.effective_bits;
             let mut noise = c.distortion;
-            if m.blend != 0. {
+            if BLEND {
                 let deficit = m.amplitude - eq.sqrt();
                 let mut env = deficit * deficit * if eq > m.energy { 2.5 } else { 1. };
                 if self.high_profile & (deficit > 0.) {
@@ -119,7 +138,7 @@ impl Profile {
                 }
                 noise = (1. - m.blend) * noise + m.blend * env;
             }
-            c.penalty = if m.penalty != 0. && !self.side {
+            let penalty = if PENALTY {
                 let lost = (self.hole_scale * log2(eq / m.energy)).clamp(0., 1.);
                 let frac = if self.hole_power == 1. {
                     lost
@@ -136,6 +155,7 @@ impl Profile {
             } else {
                 0.
             };
+            c.effective_bits = f32::from(c.bits) + penalty;
             let x = noise * m.inv_mask;
             let exponent = if (self.high > 0.) & (x > 1.) {
                 self.high
@@ -223,7 +243,9 @@ pub(super) struct Candidate {
     // At most 96 pairs, each shorter than 64 bits including escapes.
     pub bits: u16,
     pub distortion: f32,
-    pub(super) penalty: f32,
+    // The batch scorer replaces raw reconstructed energy with the rounded
+    // sum of Huffman bits and the hole penalty, shared by all price probes.
+    pub effective_bits: f32,
     pub selection: Selection,
 }
 
@@ -401,11 +423,11 @@ impl Table {
     #[cfg_attr(target_arch = "x86_64", inline(always))]
     pub fn cost(&self, c: &Candidate, lambda: f32) -> f32 {
         if self.metric.penalty == 0.0 {
-            return lambda.mul_add(c.bits as f32, c.distortion);
+            return lambda.mul_add(c.effective_bits, c.distortion);
         }
         let lp = lambda.min(self.cap);
         let b = c.bits as f32;
-        lp.mul_add(b + c.penalty, (lambda - lp).mul_add(b, c.distortion))
+        lp.mul_add(c.effective_bits, (lambda - lp).mul_add(b, c.distortion))
     }
 
     #[cfg_attr(target_arch = "x86_64", inline(always))]
@@ -469,7 +491,7 @@ impl Table {
         let empty = Candidate {
             bits: 0,
             distortion: p.distortion(&metric, energy),
-            penalty: metric.penalty,
+            effective_bits: 0. + metric.penalty,
             selection: Selection::default(),
         };
         if !empty.distortion.is_finite() {
@@ -592,9 +614,11 @@ impl Table {
             self.source.hole_cost *= scale;
             self.metric.penalty *= scale;
             for c in &mut self.candidates {
-                // FLAME stores bits plus penalty. Preserve its f32 rounding.
+                // Preserve the original f32 round trip through a standalone
+                // penalty before caching the adjusted rate again.
                 let bits = c.bits as f32;
-                c.penalty = (bits + scale * ((bits + c.penalty) - bits)) - bits;
+                let penalty = (bits + scale * (c.effective_bits - bits)) - bits;
+                c.effective_bits = bits + penalty;
             }
         }
     }
@@ -666,7 +690,7 @@ impl Table {
                 self.candidates.push(Candidate {
                     bits: score.bits,
                     distortion: score.noise,
-                    penalty: score.energy,
+                    effective_bits: score.energy,
                     selection: Selection {
                         k: k as u8,
                         rounding,
@@ -1072,7 +1096,7 @@ mod tests {
                         );
                         for (a, b) in t.candidates().iter().zip(all.candidates()) {
                             assert_eq!(a.distortion.to_bits(), b.distortion.to_bits());
-                            assert_eq!(a.penalty.to_bits(), b.penalty.to_bits());
+                            assert_eq!(a.effective_bits.to_bits(), b.effective_bits.to_bits());
                             assert_eq!(a.bits, b.bits);
                         }
                     }
@@ -1138,7 +1162,7 @@ mod tests {
                                     (a.bits, a.selection.k, a.selection.rounding),
                                     (b.bits, b.selection.k, b.selection.rounding)
                                 );
-                                assert_eq!(a.penalty.to_bits(), b.penalty.to_bits());
+                                assert_eq!(a.effective_bits.to_bits(), b.effective_bits.to_bits());
                                 assert_eq!(a.distortion.to_bits(), b.distortion.to_bits());
                             }
                         }
@@ -1210,6 +1234,62 @@ mod tests {
     }
 
     #[test]
+    fn prices_match_separate_penalties_through_feedback_and_capping() {
+        let pos = Position {
+            band: 18,
+            start: 238,
+            short: false,
+            last: false,
+            seed: 1,
+        };
+        for kbps in [64, 320] {
+            let p = Profile::new(Config::new(44100, Channels::Stereo, kbps).unwrap());
+            for hole_cost in [0., 0.00001, 3.16, 100000.] {
+                let band = Band {
+                    spectrum: vec![1.; 50],
+                    mask: 0.125,
+                    weight: 0.9,
+                    hole_cost,
+                    envelope: 0.25,
+                };
+                let mut t = Table::new(&band, pos, &p).unwrap();
+                let energies = [0., t.metric.floor.next_up(), 43., 50.];
+                let mut penalties = energies.map(|eq| p.penalty(&t.metric, eq));
+                let mut batch = std::array::from_fn::<_, 4, _>(|i| Candidate {
+                    bits: [0, 1, 237, 6000][i],
+                    distortion: 0.127,
+                    effective_bits: energies[i],
+                    ..Candidate::default()
+                });
+                p.measure_batch(&t.metric, &mut batch);
+                t.candidates = batch.to_vec();
+                for scale in [None, Some(1.35), Some(1. / 1.175)] {
+                    if let Some(scale) = scale {
+                        t.scale_hole_cost(scale);
+                        for (c, penalty) in t.candidates().iter().zip(&mut penalties) {
+                            let bits = f32::from(c.bits);
+                            *penalty = (bits + scale * ((bits + *penalty) - bits)) - bits;
+                        }
+                    }
+                    for (c, penalty) in t.candidates().iter().zip(penalties) {
+                        let b = f32::from(c.bits);
+                        assert_eq!(c.effective_bits.to_bits(), (b + penalty).to_bits());
+                        for lambda in [0., p.cap.next_down(), p.cap, p.cap.next_up(), 0.1, 1e10] {
+                            let lp = lambda.min(p.cap);
+                            let expected = if hole_cost == 0. {
+                                lambda.mul_add(b, c.distortion)
+                            } else {
+                                lp.mul_add(b + penalty, (lambda - lp).mul_add(b, c.distortion))
+                            };
+                            assert_eq!(t.cost(c, lambda).to_bits(), expected.to_bits());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn distortion_and_penalty_match_at_mask_and_envelope_thresholds() {
         for hz in [44100, 48000] {
             for kbps in BITRATES {
@@ -1245,7 +1325,7 @@ mod tests {
                                     let mut batch = [0., mask.next_down(), mask, mask.next_up()]
                                         .map(|noise| Candidate {
                                             distortion: noise,
-                                            penalty: eq,
+                                            effective_bits: eq,
                                             ..Candidate::default()
                                         });
                                     p.measure_batch(&m, &mut batch);
@@ -1257,7 +1337,7 @@ mod tests {
                                     ]) {
                                         let (d, pen) = p.measure(&m, noise, eq, true);
                                         assert_eq!(c.distortion.to_bits(), d.to_bits());
-                                        assert_eq!(c.penalty.to_bits(), pen.to_bits());
+                                        assert_eq!(c.effective_bits.to_bits(), pen.to_bits());
                                         for env in [false, true] {
                                             let (d, pen) = p.measure(&m, noise, eq, env);
                                             let (want, cost) =

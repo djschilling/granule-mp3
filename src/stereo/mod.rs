@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-18. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
 //! Frame-wide stereo selection and automatic quantizer inputs for FLAME CBR.
 //! Adapted from LAME encoder.c, quantize.c and FLAME flame_quant.h.
 //! LGPL-2.0-or-later.
@@ -90,6 +90,15 @@ impl Processor {
         let mut units = Vec::with_capacity(2 * config.channels().count());
         let mut steady = [0; 4];
         for mut g in frame.granules {
+            // The streaming analyzer omits all channels together only
+            // when the input and both transform histories are silent.
+            if deferred_thresholds && g.channels[0].bands.is_empty() {
+                units.extend(g.channels.into_iter().map(|c| Unit {
+                    block: c.block,
+                    bands: Vec::new(),
+                }));
+                continue;
+            }
             if mode == Mode::MidSide {
                 let [mid, side] = g.channels.as_mut_slice() else {
                     unreachable!()

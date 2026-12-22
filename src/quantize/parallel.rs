@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-18. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
 //! Worker-local candidate calculation and ordered feedback for one stream.
 use super::{Buffers, Calibration, Config, Error, Frame, Unit, UnitTable, band, rate};
 use crate::reservoir::FrameBudget;
@@ -37,6 +37,8 @@ impl Sampling {
 pub(crate) struct Builder {
     config: Config,
     sampling: Receiver<Sampling>,
+    // Each builder receives one ordered price per job after warmup.
+    deferred_prices: usize,
     profile: band::Profile,
     waveforms: Vec<[f32; band::PREFIX]>,
 }
@@ -46,6 +48,7 @@ impl Builder {
         Self {
             config,
             sampling,
+            deferred_prices: 0,
             profile: band::Profile::new(config),
             waveforms: vec![[0.; band::PREFIX]; 2 * config.channels().count() * 39],
         }
@@ -61,6 +64,27 @@ impl Builder {
         let profile = &self.profile;
         let mut tables = Frame::tables(config, index, units, profile, buffers)?;
         let startup = Sampling::is_warming_up(index);
+        // Empty units have zero rate and distortion at every price.
+        // Forward those totals immediately. The solver still samples the
+        // curve with the correct center and calibration in frame order.
+        if !startup && tables.iter().all(|t| t.bands.is_empty()) {
+            self.deferred_prices += 1;
+            // Keep the notification backlog bounded even during long pauses.
+            while self.deferred_prices > 0 && self.sampling.try_recv().is_ok() {
+                self.deferred_prices -= 1;
+            }
+            return Ok(Some(Precomputed::Partial(PartialFrame {
+                tables,
+                preview: rate::Totals::default(),
+            })));
+        }
+        // Never apply a delayed price for a silent frame to an active one.
+        while self.deferred_prices > 0 {
+            if self.sampling.recv().is_err() {
+                return Ok(None);
+            }
+            self.deferred_prices -= 1;
+        }
         // A center becomes available as soon as the preceding curve is
         // sampled. Only units built before then need a speculative prefix.
         let mut ahead = 0;
@@ -177,6 +201,77 @@ mod tests {
         reservoir::Reservoir,
     };
     use std::sync::mpsc;
+
+    #[test]
+    fn delayed_silence_prices_never_reach_the_next_active_frame() {
+        let config = Config::new(44100, Channels::Mono, 64).unwrap();
+        let budget = Reservoir::new(config).frame();
+        let (send, recv) = mpsc::channel();
+        let mut builder = Builder::new(config, recv);
+        let empty = Unit {
+            block: Block::Long,
+            bands: Vec::new(),
+        };
+        let notify = |center| {
+            send.send(Sampling {
+                budget,
+                calibration: Calibration {
+                    center,
+                    ..Calibration::default()
+                },
+                calibration_pending: false,
+            })
+            .unwrap()
+        };
+        // One worker receives alternate frame indices. Supply the first
+        // price early and the next two only after both jobs are done.
+        notify(6.);
+        for index in [48, 50, 52] {
+            let frame = builder
+                .prepare(
+                    index,
+                    &mut [empty.clone(), empty.clone()],
+                    Buffers::default(),
+                )
+                .unwrap()
+                .unwrap()
+                .finish(config, index, budget, Calibration::default())
+                .unwrap();
+            assert_eq!(frame.curve().points().len(), 1);
+            assert_eq!(frame.curve().points().next().unwrap().bits, 0);
+        }
+        assert_eq!(builder.deferred_prices, 2);
+        notify(4.);
+        notify(2.);
+        notify(-5.);
+        drop(send);
+        let mut input = [empty.clone(), empty];
+        input[1].bands = config
+            .band_edges(Block::Long)
+            .windows(2)
+            .map(|w| Band {
+                spectrum: vec![1.; w[1] - w[0]],
+                mask: 0.9,
+                weight: 0.31,
+                hole_cost: 1.,
+                envelope: 0.38,
+            })
+            .collect();
+        let calibration = Calibration {
+            center: -5.,
+            ..Calibration::default()
+        };
+        let expected = Frame::analyze(config, 54, budget, calibration, &input).unwrap();
+        let actual = builder
+            .prepare(54, &mut input, Buffers::default())
+            .unwrap()
+            .unwrap()
+            .finish(config, 54, budget, calibration)
+            .unwrap();
+        assert_eq!(builder.deferred_prices, 0);
+        assert_eq!(actual.prices(), expected.prices());
+        assert!(actual.curve().points().eq(expected.curve().points()));
+    }
 
     #[test]
     fn early_sampling_preserves_order_after_recalibration() {

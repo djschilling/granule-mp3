@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-18. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
 // Two-stage price search adapted from FLAME fq_frame_solve, LGPL-2.0-or-later.
 use super::{Error, Frame, QuantizedFrame, huffman::Layouts, polish::polish};
 use crate::{planner::Plan, stereo::Mode};
@@ -230,6 +230,12 @@ impl Solver {
         if (mode == Mode::Mono) != (frame.units.len() == 2) {
             return Err(Error::Layout);
         }
+        // With no bands every probe produces zero bits and zero error.
+        // Ties keep the first price, and neither ratio can be updated.
+        // Use the ordinary realization path to preserve block metadata.
+        if frame.units.iter().all(|u| u.bands.is_empty()) {
+            return frame.refine_at(frame.price_for(plan.target_bits), mode, true);
+        }
         let mut budget = Budget {
             available,
             target: plan.target_bits,
@@ -363,5 +369,82 @@ impl Solver {
             budget.future,
         );
         Ok((best, layouts))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        Channels, Config,
+        quantize::{Block, Calibration, Unit},
+        reservoir::Reservoir,
+    };
+
+    #[test]
+    fn empty_frame_keeps_first_price_and_solver_state() {
+        for mode in [Mode::Mono, Mode::LeftRight, Mode::MidSide] {
+            let channels = if mode == Mode::Mono {
+                Channels::Mono
+            } else {
+                Channels::Stereo
+            };
+            let config = Config::new(48000, channels, 96).unwrap();
+            let budget = Reservoir::new(config).frame();
+            let input: Vec<_> = [Block::Long, Block::Short, Block::Start, Block::Stop]
+                .into_iter()
+                .take(2 * channels.count())
+                .map(|block| Unit {
+                    block,
+                    bands: Vec::new(),
+                })
+                .collect();
+            for center in [-23.25, 0., 17.5] {
+                let calibration = Calibration {
+                    center,
+                    ..Calibration::default()
+                };
+                let mut frame = Frame::analyze(config, 71, budget, calibration, &input).unwrap();
+                let plan = Plan {
+                    target_bits: budget.main_bits,
+                    future_costs: vec![10., 4., 1.],
+                };
+                let mut fast = Solver {
+                    rate: 1.07,
+                    distortion: 0.91,
+                };
+                let mut full = fast;
+                let (expected, layouts) = full
+                    .solve(
+                        &mut frame,
+                        mode,
+                        Budget {
+                            available: budget.available_bits,
+                            target: plan.target_bits,
+                            future: &plan.future_costs,
+                        },
+                    )
+                    .unwrap();
+                let (actual, got) = fast
+                    .quantize_with_layouts(&mut frame, mode, &plan, budget.available_bits)
+                    .unwrap();
+                assert_eq!(
+                    (actual.bits, actual.distortion),
+                    (expected.bits, expected.distortion)
+                );
+                assert_eq!(actual.log2_lambda, expected.log2_lambda);
+                assert_eq!(actual.log2_lambda, center);
+                assert_eq!(got, layouts);
+                assert_eq!((fast.rate, fast.distortion), (full.rate, full.distortion));
+                for (a, b) in actual.units.iter().zip(&expected.units) {
+                    assert_eq!(
+                        (a.block, a.global_gain, a.bits),
+                        (b.block, b.global_gain, b.bits)
+                    );
+                    assert_eq!(a.scalefactors, b.scalefactors);
+                    assert_eq!(a.lines, b.lines);
+                }
+            }
+        }
     }
 }

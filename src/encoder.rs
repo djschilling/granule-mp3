@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-18. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
 // Streaming CBR lookahead adapted from FLAME flame_cbr_frame, LGPL-2.0-or-later.
 use crate::{
     Config, SAMPLES_PER_FRAME, bitstream,
@@ -334,6 +334,41 @@ impl Pipeline {
 mod tests {
     use super::*;
     use crate::Channels;
+
+    #[test]
+    fn skipping_silent_transforms_preserves_mp3_at_pause_boundaries() {
+        for channels in [Channels::Mono, Channels::Stereo] {
+            for hz in [44100, 48000] {
+                let config = Config::new(hz, channels, 80).unwrap();
+                let n = channels.count();
+                let mut pcm = vec![0i16; 64 * SAMPLES_PER_FRAME * n];
+                // Exercise both ends of a granule, a pause spanning the
+                // lookahead and a single nonzero sample in just one channel.
+                for (i, sample) in [
+                    (2 * SAMPLES_PER_FRAME - 1, i16::MAX),
+                    (3 * SAMPLES_PER_FRAME + 576, i16::MIN),
+                    (55 * SAMPLES_PER_FRAME, 1),
+                    (59 * SAMPLES_PER_FRAME + 575, -24000),
+                ] {
+                    pcm[i * n + n - 1] = sample;
+                }
+                let encode = |mut encoder: Encoder| {
+                    let mut out = Vec::new();
+                    for chunk in pcm.chunks(317 * n) {
+                        encoder.push(chunk, &mut out).unwrap();
+                    }
+                    encoder.finish(&mut out).unwrap();
+                    out
+                };
+                // The public analysis model always runs both transforms.
+                let mut full = Encoder::new(config);
+                full.model = psycho::Model::new(config);
+                let reference = encode(full);
+                assert!(!reference.is_empty());
+                assert!(reference == encode(Encoder::new(config)), "{config:?}");
+            }
+        }
+    }
 
     #[test]
     fn implicit_tail_matches_explicit_silent_analysis_after_last_sample_impulse() {
