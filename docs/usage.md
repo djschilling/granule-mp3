@@ -252,7 +252,7 @@ fn record_stereo<W: Write>(blocks: impl Iterator<Item = (Vec<f32>, Vec<f32>)>, o
 
 Always check the result of `finish()`. It drains pending audio, flushes the destination and returns it. Dropping the adapter skips finalization. Invalid PCM is rejected before the block is consumed. Encoding failures are wrapped in `io::Error` and destination errors pass through. Discard the stream after either failure, even if the destination accepted only a few bytes.
 
-For WAV input, start with `wav::Reader::new(input)?` on any `Read` source. Use `Config::for_input(reader.sample_rate(), reader.channels(), kbps)?` and pass each block returned by `read_samples` to `push_f32`. The reader returns the total number of interleaved values written. Zero marks the end of the data chunk. See the [WAV example](../examples/encode_wav.rs).
+For WAV input, start with `wav::Reader::new(input)?` on any `Read` source. Use `Config::for_input(reader.sample_rate(), reader.channels(), kbps)?` and pass each block returned by `read_samples` to `push_f32`. The reader returns the total number of interleaved values written. Zero marks the end of the data chunk. See the [WAV example](https://github.com/djschilling/granule-mp3/blob/v0.5.0/examples/encode_wav.rs).
 
 #### Reserving output space
 
