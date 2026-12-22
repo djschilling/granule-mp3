@@ -1,6 +1,6 @@
 # Granule 0.5.0 development measurements
 
-The [latest measurements](#quantization-tables-and-rate-distortion-curves) compare two changes with the [cached candidate prices](#pricing-quantization-candidates), 0.4.2 and FLAME. The [earlier quantization measurements](#quantization-and-worker-scheduling) use the encoder with silent transform skipping as their baseline. The [silence optimization](#silent-transform-overlap) and [discarded pool experiment](#candidate-pool) were measured independently on top of the first four changes in [aa55c00](https://github.com/djschilling/granule-mp3/commit/aa55c006d83606d53854d987507fcd9d80fe5919). The measurements dated 2026-12-21 refer to that earlier build.
+The [short recording benchmarks](#short-recordings) cover automatic thread selection. The [latest quantization measurements](#quantization-tables-and-rate-distortion-curves) compare two changes with the [cached candidate prices](#pricing-quantization-candidates), 0.4.2 and FLAME. The [earlier quantization measurements](#quantization-and-worker-scheduling) use the encoder with silent transform skipping as their baseline. The [silence optimization](#silent-transform-overlap) and [discarded pool experiment](#candidate-pool) were measured independently on top of the first four changes in [aa55c00](https://github.com/djschilling/granule-mp3/commit/aa55c006d83606d53854d987507fcd9d80fe5919). The measurements dated 2026-12-21 refer to that earlier build.
 
 On an Apple M5 Pro, peak RSS across 21 speech and music cases fell by **6.5% serial and 6.3% parallel** compared with 0.4.2. Total wall time changed by less than 0.2% in both modes. Parallel throughput was 2.06× that of single-threaded FLAME. Every tested Rust MP3 matched 0.4.2 byte for byte.
 
@@ -258,6 +258,47 @@ With both changes, elapsed time fell by **0.41% serial** (17 of 21 faster) and *
 We [repeated five cases](rd-repeat.csv) that took longer in at least one mode. Use the same programs with 22 timed rounds and restrict the inputs to speech at 32, mix at 96 and 128, guitar at 96 and castanets at 80 kbit/s. With both changes the parallel difference for mix at 96 kbit/s moved from +3.08% to −0.86% against the starting build. Guitar still took 0.14% longer in parallel. Across these five inputs the combined build took 0.72% less time serially and 1.15% less in parallel. It also edged ahead of the ninth probe alone in both modes. We kept both changes. These selected cases are separate from the main results.
 
 The [serial instruction counts](rd-instructions.csv) fell by 0.18% overall with both changes, with fewer instructions on 20 of 21 inputs. The pair change alone had little effect on this count (−0.005%). Every Rust output matched serial 0.4.2 byte for byte. The archived FLAME hashes were checked independently. The final Rust builds contain no timing instrumentation.
+
+## Short recordings
+
+On the Apple M5 Pro, worker startup outweighs the time saved by parallel processing for very short recordings. The CLI and `EncoderWriter::auto` use one thread through **50 ms mono** and **25 ms stereo**, inclusive. The comparison uses the input rate and samples per channel. Unknown-length raw pipes keep the parallel default. The decision never depends on the first input block, signal level or bitrate.
+
+The [per-recording measurements](short.csv) cover 15 lengths from 5 to 1,000 ms and three excerpts per length from each of six [speech and music sources](../flame-7f495df/cases.csv). The mono inputs use 48 and 64 kbit/s. Stereo uses 64, 96 and 320 kbit/s. A separate digital silence control brings the total to 315 inputs. Every CLI output matched the serial 0.4.2 baseline byte for byte.
+
+At the selected cutoffs, serial encoding took less time on all six active profiles in both the in-memory and CLI measurements. The crossover varied by input. At 60 ms mono the CLI already favored parallel encoding, while the in-memory comparison still favored serial. The stereo results were mixed from 30 to 50 ms. By 100 ms all six active profiles favored parallel in both measurements. Digital silence still favored serial at 1 s. Detecting an entirely silent recording would require reading it in advance, so the policy uses only length and channel count. These cutoffs are estimates from one machine.
+
+For the 96 short speech and music excerpts, the sum of per-profile and duration medians fell from 14.43 to 12.16 ms in memory when switching from parallel to serial. In the CLI, the corresponding time fell from 19.29 ms with the previous default to 16.46 ms with automatic selection. The CLI timer includes file creation, audio I/O, encoding and finalization. It excludes process startup and header parsing.
+
+### Whole-process timings
+
+Times in milliseconds include startup and file I/O. Each row sums six medians, one per active source. Positive savings denote less elapsed time relative to the build immediately before automatic selection. The forced parallel column measures the new executable with `--parallel`.
+
+| Workload | Previous default | Forced parallel | Automatic | Savings |
+|---|---:|---:|---:|---:|
+| 96 short files in six batches | 82.30 | 82.08 | 73.36 | 10.87% |
+| Same batches, repeat | 84.76 | 84.08 | 76.22 | 10.07% |
+| Six 20 ms files in separate processes | 25.06 | 24.23 | 23.40 | 6.59% |
+| Same single files, repeat | 24.86 | 24.83 | 24.77 | 0.37% |
+| 36 files of 250 and 500 ms in six batches | 107.44 | 106.14 | 105.78 | 1.54% |
+| Same longer batches, repeat | 103.18 | 103.80 | 102.67 | 0.50% |
+
+The [first run](short-wall.csv) used 15 timed rounds and the [repeat](short-repeat.csv) used 21. Short batches consistently benefited. Single-file savings varied with process startup. The longer controls used parallel encoding throughout, and the small differences do not establish a speedup there.
+
+### Reproduce the short-clip measurements
+
+Use the PCM preparation and v0.4.2 native example from the reproduction instructions below. The [driver](short.py) chooses excerpts at 25%, 50% and 75% of the available start range, discards one warmup, rotates program order and checks output after timing. The [in-memory helper](short.rs) includes encoder creation, one push, finish and teardown. Each duration in `short.csv` is the median of three per-excerpt medians over 11 timed rounds. Whole-process single-file tests use the middle excerpt.
+
+```sh
+b=benchmarks/v0.5.0
+out=target/comparison-050
+cargo build --release --locked --offline --bin granule --lib
+rustc -O --edition 2024 -L dependency=target/release/deps \
+  --extern granule_mp3=target/release/libgranule_mp3.rlib "$b/short.rs" -o "$out/short"
+python3 "$b/short.py" target/comparison "$out/v042" "$out/short" target/release/granule "$out/short.csv"
+python3 "$b/short.py" target/comparison "$out/v042" "$out/short" target/release/granule "$out/wall.csv" --wall --rounds 15
+```
+
+For the repeat use `--wall --rounds 21`. The archived runs additionally passed `--before PATH` with the local CLI build after batch support and before automatic selection. Without this optional binary the current forced parallel mode provides the control.
 
 ## Candidate pool
 

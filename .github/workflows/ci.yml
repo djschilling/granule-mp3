@@ -50,12 +50,14 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: cargo +stable build --release --examples --bin granule --locked --offline
       - run: python3 scripts/check-examples.py
-      - name: Install FFmpeg and mpg123
+      - name: Install FFmpeg, mpg123 and Mutagen
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg mpg123
+          sudo apt-get install -y --no-install-recommends ffmpeg mpg123 python3-mutagen
       - name: Verify wide WAV formats, ID3 and gapless sample counts
-        run: python3 scripts/check-metadata.py
+        run: /usr/bin/python3 scripts/check-metadata.py --mutagen
+      - name: Check batch jobs, JSON statistics and RF64
+        run: python3 scripts/check-batch.py
       - name: Check out the 0.1.0 audio baseline
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

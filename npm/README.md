@@ -48,16 +48,24 @@ If your bundler handles WASM separately, copy the exported `granule-mp3/granule.
 ## Stream MP3 output in Node.js
 
 ```js
-import { openAsBlob, createWriteStream } from 'node:fs';
+import { createWriteStream } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { openWav } from 'granule-mp3';
 
-const wav = await openWav(await openAsBlob('episode.wav'));
-console.log(wav.info, wav.duration);
-await pipeline(wav.encodeChunks({ kbps: 80 }), createWriteStream('episode.mp3', { flags: 'wx' }));
+const file = await open('episode.wav', 'r');
+try {
+  const wav = await openWav(file);
+  console.log(wav.info, wav.duration);
+  await pipeline(wav.encodeChunks({ kbps: 80 }), createWriteStream('episode.mp3', { flags: 'wx' }));
+} finally {
+  await file.close();
+}
 ```
 
-`openWav` accepts a File or Blob. The WAV header must fit in the first MiB. Use mono or stereo at 44.1 kHz or above with signed 16-bit or 24-bit PCM or 32-bit float. Higher rates are downsampled to 44.1 or 48 kHz. See the [audio formats](https://github.com/djschilling/granule-mp3/blob/main/docs/usage.md#command-line).
+`openWav` accepts a RIFF or RF64 WAV File or Blob. The WAV header must fit in the first MiB. Use mono or stereo at 44.1 kHz or above with signed 16-bit or 24-bit PCM or 32-bit float. Higher rates are downsampled to 44.1 or 48 kHz. See the [audio formats](https://github.com/djschilling/granule-mp3/blob/main/docs/usage.md#command-line).
+
+For large files in Node.js pass a `FileHandle` as shown above. Some versions of `openAsBlob` report the wrong size above 4 GiB. Keep the handle open and the file unchanged until encoding finishes. Granule reads by position and leaves the handle open. Use `encodeChunks` for streaming output. Set `gapless: false` for MP3s of 4 GiB or more because the optional Info frame stores a 32-bit byte count.
 
 - `wav.encode(options)` and `encodeWav(file, options)` return a Promise for an audio/mpeg Blob.
 - `wav.encodeChunks(options)` yields independent Uint8Array blocks on demand. The input must be seekable. Discard partial output on errors or cancellation.

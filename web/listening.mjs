@@ -2,7 +2,7 @@
 export const rounds = 10;
 
 // Keep the original fmt chunk, including extensible WAV layouts and any padding.
-// Only the two RIFF lengths change. The normal full-file encode is independent.
+// Short excerpts fit in RIFF even when the full recording needs RF64.
 export async function excerpt(file, { rate, stride, offset, bytes }, position) {
   const count = bytes / stride;
   const start = Math.max(0, Math.min(Math.floor(position * rate), count - rate));
@@ -11,6 +11,11 @@ export async function excerpt(file, { rate, stride, offset, bytes }, position) {
   const header = await file.slice(0, offset).arrayBuffer();
   const view = new DataView(header);
   const length = frames * stride;
+  if (view.getUint32(0) === 0x52463634) { // RF64
+    // Keep the header offsets. The original ds64 values belong to the full file.
+    view.setUint32(0, 0x52494646); // RIFF
+    view.setUint32(12, 0x4a554e4b); // JUNK
+  }
   view.setUint32(4, offset + length + (length % 2) - 8, true);
   view.setUint32(offset - 4, length, true);
   const from = offset + start * stride;

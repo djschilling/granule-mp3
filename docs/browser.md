@@ -12,6 +12,8 @@ Use the [local build](#run-locally) or an HTTPS deployment in a browser with Web
 2. Select **Start recording** and allow microphone access. Watch the timer and input level. The demo keeps the speakers silent during capture.
 3. Select **Stop & export** to release the microphone and finish the MP3. Play the result and choose **Download MP3** before removing it or closing the tab. **Cancel** discards the recording, even while permission is pending.
 
+Keep the tab open and the screen awake. If the browser suspends audio or the microphone disconnects, Granule tries to finish the recording and marks the result **Recording interrupted**. Download that part before starting another recording. Closing the page or having the OS terminate the tab can discard unsaved audio.
+
 Web Audio provides 48 kHz mono samples. The [capture worklet](https://github.com/djschilling/granule-mp3/blob/main/web/capture-worklet.mjs) sends them directly to the [encoder worker](https://github.com/djschilling/granule-mp3/blob/main/web/record-worker.mjs) in blocks of 2,048 samples. On stop, it also sends the final partial block. The worker uses the exact sample count to add optional gapless metadata. If encoding falls behind and the queue fills, recording stops with an error.
 
 Audio stays on your device. The tab keeps compressed MP3 data and a small waveform overview for preview and download. Only WAV inputs support original playback, bitrate comparisons and blind tests.
@@ -19,6 +21,8 @@ Audio stays on your device. The tab keeps compressed MP3 data and a small wavefo
 ## Compare bitrates and take a blind test
 
 Move the playback slider to a passage you want to hear, then select **Compare bitrates**. The demo encodes a loop of up to 20 seconds at 64, 80, 96 and 128 kbit/s. If you selected another bitrate in the main panel, it joins the comparison. Each button shows the size of that excerpt. Click a version to play it, then switch versions without losing your place. Close the dialog to return to the full recording. Comparisons always use gapless MP3s and leave the export settings and any existing download alone.
+
+If the browser pauses audio, tap **Play** or a version button to resume. The comparison can prepare while playback is blocked.
 
 1. Choose two different versions as **A** and **B**. Try the original against 64 kbit/s, or compare 64 and 96 kbit/s directly.
 2. Select **Start test**. For each round, **X** is independently assigned to A or B with equal probability. Listen to all three in any order. Replay and seek as often as you like.
@@ -44,7 +48,7 @@ The directory contains static files, the Rust WebAssembly module, license, attri
 
 ## Supported audio and limits
 
-- The demo reads the [same WAV layouts](usage.md#command-line) as the CLI. Use mono or stereo at 44,100 Hz or above. The first audio chunk header must be within the first MiB. The browser's audio player must also support the source format to preview it.
+- The demo reads the [same WAV layouts](usage.md#command-line) as the CLI, including RF64 in the development build. Use mono or stereo at 44,100 Hz or above. The first audio chunk header must be within the first MiB. Original playback depends on browser support for the source format. The comparison tool converts short RF64 excerpts to RIFF in memory.
 - Mono supports 32–160 kbit/s and stereo supports 32–320 kbit/s at the listed MPEG rates. Higher input rates are downsampled by Granule. Gapless metadata is on by default in the demo. Turn it off for a tag-free stream. Use the CLI or Rust library for ID3 tags.
 - One worker runs one serial Rust encoder. It reads at most 16,384 sample times per block. The browser retains the compressed result for playback and download. Memory use therefore grows with MP3 size. Use the CLI for long recordings or low-memory devices.
 - The waveform samples peaks in the first input channel. Playback switches use the browser's media controls internally and can have a short seek delay. Use **Compare bitrates** for synchronized switching.
@@ -66,7 +70,7 @@ export async function encodeTo(file, writable, signal) {
 }
 ```
 
-Pass a File or Blob and a writer that accepts Uint8Array blocks. The caller owns the writer and closes it on success or discards partial data on error. Use `encodeWav(file, options)` for a complete Blob. The [package guide](https://github.com/djschilling/granule-mp3/blob/main/npm/README.md) includes a Node.js file pipeline and options for bundlers.
+Pass a File or Blob and a writer that accepts Uint8Array blocks. The caller owns the writer and closes it on success or discards partial data on error. Use `encodeWav(file, options)` for a complete Blob. For RF64 files over 4 GiB in Node.js, the development package accepts an open `FileHandle` for positional reads. See the [package guide](https://github.com/djschilling/granule-mp3/blob/main/npm/README.md) for a Node.js file pipeline and options for bundlers.
 
 ## Streaming PCM in 0.5.0 (unreleased)
 

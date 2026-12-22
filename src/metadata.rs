@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-//! Optional metadata for a complete recording. Write [Tags::id3v2] first,
+//! Optional metadata for a complete recording. Write [Metadata::id3v2] first,
 //! then [gapless_frame], then all audio bytes from the encoder unchanged.
 //! If the length is unknown, reserve the frame using one input sample and
 //! replace it after encoding. The header length depends only on the profile.
@@ -23,8 +23,69 @@ pub struct Tags<'a> {
     pub genre: &'a str,
 }
 
+/// Podcast-specific ID3 extensions. Presence of this struct sets the PCST
+/// marker. Use [Tags] for the episode title, artist and show (album).
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Podcast<'a> {
+    /// ASCII HTTP(S) feed URL (WFED). Percent-encode non-ASCII characters.
+    pub feed_url: &'a str,
+    /// Stable episode identifier, usually the RSS item GUID (TGID).
+    pub episode_id: &'a str,
+    /// Episode description (TDES).
+    pub description: &'a str,
+    /// Show category (TCAT).
+    pub category: &'a str,
+    /// Keywords as a single string (TKWD).
+    pub keywords: &'a str,
+}
+
+/// A named interval relative to the beginning of the recording.
+#[derive(Debug, Clone, Copy)]
+pub struct Chapter<'a> {
+    /// Inclusive start in milliseconds.
+    pub start_ms: u32,
+    /// Exclusive end in milliseconds.
+    pub end_ms: u32,
+    /// Nonempty UTF-8 title.
+    pub title: &'a str,
+}
+
+/// Maximum size of the original encoded cover image in bytes (16 MiB).
+pub const MAX_COVER_BYTES: usize = 16 * 1024 * 1024;
+
+/// Optional ID3v2.4 metadata. Write the returned bytes once, before the
+/// optional [gapless_frame] and the unmodified encoder output.
+///
+/// ```
+/// use granule_mp3::metadata::{Chapter, Metadata, Podcast, Tags};
+/// let tag = Metadata {
+///     tags: Tags { title: "Episode 1", ..Tags::default() },
+///     podcast: Some(Podcast { episode_id: "ep-1", ..Podcast::default() }),
+///     chapters: &[Chapter { start_ms: 0, end_ms: 3500, title: "Welcome" }],
+///     ..Metadata::default()
+/// }.id3v2()?;
+/// assert!(tag.starts_with(b"ID3"));
+/// # Ok::<(), std::io::Error>(())
+/// ```
+#[derive(Default, Clone, Copy)]
+pub struct Metadata<'a> {
+    /// Ordinary text fields.
+    pub tags: Tags<'a>,
+    /// Original JPEG or PNG front cover, up to [MAX_COVER_BYTES].
+    pub cover: Option<&'a [u8]>,
+    /// Optional podcast marker and fields.
+    pub podcast: Option<Podcast<'a>>,
+    /// Up to 255 ordered, non-overlapping chapters. The caller supplies
+    /// the timeline and ensures the chapters fit the recording.
+    pub chapters: &'a [Chapter<'a>],
+}
+
 fn synchsafe(n: usize) -> [u8; 4] {
     [21, 14, 7, 0].map(|shift| ((n >> shift) & 127) as u8)
+}
+
+fn invalid(message: &'static str) -> io::Error {
+    io::Error::new(InvalidInput, message)
 }
 
 impl Tags<'_> {
@@ -33,43 +94,167 @@ impl Tags<'_> {
     /// # Errors
     /// Rejects embedded nulls, invalid years and tags larger than 28 bits allow.
     pub fn id3v2(&self) -> io::Result<Vec<u8>> {
-        if !self.year.is_empty()
-            && (self.year.len() != 4 || !self.year.bytes().all(|b| b.is_ascii_digit()))
-        {
-            return Err(io::Error::new(InvalidInput, "expected a four-digit year"));
+        Metadata {
+            tags: *self,
+            ..Metadata::default()
         }
-        let mut body = Vec::new();
-        for (frame, value) in [
-            (b"TIT2", self.title),
-            (b"TPE1", self.artist),
-            (b"TALB", self.album),
-            (b"TRCK", self.track),
-            (b"TDRC", self.year),
-            (b"TCON", self.genre),
-        ] {
-            if value.is_empty() {
-                continue;
+        .id3v2()
+    }
+}
+
+// Frame sizes exclude their ten-byte headers. Keep large payloads such as
+// cover images in the final buffer and use separate buffers for subframes.
+#[derive(Default)]
+struct Frames(Vec<u8>);
+
+impl Frames {
+    fn frame(&mut self, id: &[u8; 4], parts: &[&[u8]]) -> io::Result<()> {
+        let size = parts
+            .iter()
+            .fold(0usize, |n, part| n.saturating_add(part.len()));
+        // The first ten bytes in the outer buffer are the tag header.
+        if self.0.len().saturating_add(size) > 0x0fff_ffff {
+            return Err(invalid("ID3 tag exceeds the 28-bit size limit"));
+        }
+        self.0.extend(id);
+        self.0.extend(synchsafe(size));
+        self.0.extend([0, 0]);
+        for part in parts {
+            self.0.extend_from_slice(part);
+        }
+        Ok(())
+    }
+
+    fn text(&mut self, id: &[u8; 4], value: &str) -> io::Result<()> {
+        if value.contains('\0') {
+            return Err(invalid("ID3 text contains a null character"));
+        }
+        if !value.is_empty() {
+            self.frame(id, &[&[3], value.as_bytes()])?;
+        }
+        Ok(())
+    }
+
+    fn podcast(&mut self, podcast: Podcast<'_>) -> io::Result<()> {
+        self.frame(b"PCST", &[&[0; 4]])?;
+        let url = podcast.feed_url;
+        if !url.is_empty() {
+            let valid = url.split_once("://").is_some_and(|(scheme, rest)| {
+                (scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http"))
+                    && !rest.is_empty()
+                    && !rest.starts_with(['/', '?', '#'])
+            });
+            if !valid || !url.bytes().all(|b| b.is_ascii_graphic()) {
+                return Err(invalid("expected an ASCII HTTP(S) podcast feed URL"));
             }
-            if value.contains('\0')
-                || body.len().saturating_add(11).saturating_add(value.len()) > 0x0fff_ffff
-            {
-                return Err(io::Error::new(
-                    InvalidInput,
-                    "invalid or oversized ID3 text",
+            self.frame(b"WFED", &[url.as_bytes()])?;
+        }
+        self.text(b"TGID", podcast.episode_id)?;
+        self.text(b"TDES", podcast.description)?;
+        self.text(b"TCAT", podcast.category)?;
+        self.text(b"TKWD", podcast.keywords)
+    }
+
+    fn cover(&mut self, image: &[u8]) -> io::Result<()> {
+        if image.len() > MAX_COVER_BYTES {
+            return Err(invalid("cover exceeds 16 MiB"));
+        }
+        // Check the container boundaries without decoding or modifying pixels.
+        let mime = if image.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
+            && image.len() >= 57
+            && image.ends_with(b"\0\0\0\0IEND\xae\x42\x60\x82")
+        {
+            "image/png"
+        } else if image.starts_with(b"\xff\xd8\xff")
+            && image.len() >= 12
+            && image.ends_with(b"\xff\xd9")
+        {
+            "image/jpeg"
+        } else {
+            return Err(invalid("expected a complete JPEG or PNG cover"));
+        };
+        // UTF-8, MIME + NUL, front cover (3), empty description + NUL.
+        self.frame(b"APIC", &[&[3], mime.as_bytes(), &[0, 3, 0], image])
+    }
+
+    fn chapters(&mut self, chapters: &[Chapter<'_>]) -> io::Result<()> {
+        if chapters.is_empty() {
+            return Ok(());
+        }
+        let count = u8::try_from(chapters.len())
+            .map_err(|_| invalid("at most 255 chapters are supported"))?;
+        let mut toc = b"toc\0".to_vec();
+        toc.extend([3, count]); // Top-level, ordered.
+        let mut previous_end = 0;
+        for (i, chapter) in chapters.iter().enumerate() {
+            if chapter.start_ms < previous_end || chapter.start_ms >= chapter.end_ms {
+                return Err(invalid(
+                    "chapters must be ordered, non-overlapping and have positive duration",
                 ));
             }
-            body.extend(frame);
-            body.extend(synchsafe(1 + value.len()));
-            body.extend([0, 0, 3]); // No flags, UTF-8.
-            body.extend(value.as_bytes());
+            if chapter.title.trim().is_empty() {
+                return Err(invalid("expected a chapter title"));
+            }
+            previous_end = chapter.end_ms;
+            let id = format!("ch{i}\0");
+            toc.extend(id.as_bytes());
+            let mut title = Frames::default();
+            title.text(b"TIT2", chapter.title)?;
+            self.frame(
+                b"CHAP",
+                &[
+                    id.as_bytes(),
+                    &chapter.start_ms.to_be_bytes(),
+                    &chapter.end_ms.to_be_bytes(),
+                    &[0xff; 8], // No byte offsets. Use the timestamps.
+                    &title.0,
+                ],
+            )?;
         }
-        if body.is_empty() {
-            return Ok(body);
+        let mut title = Frames::default();
+        title.text(b"TIT2", "Chapters")?;
+        self.frame(b"CTOC", &[&toc, &title.0])
+    }
+}
+
+impl Metadata<'_> {
+    /// Return a complete ID3v2.4 tag, or no bytes for empty metadata.
+    /// Cover checks inspect file signatures and end markers only.
+    ///
+    /// # Errors
+    /// Rejects invalid text, years, feed URLs, cover containers, chapter
+    /// intervals and sizes beyond the ID3 limits.
+    pub fn id3v2(&self) -> io::Result<Vec<u8>> {
+        let tags = self.tags;
+        if !tags.year.is_empty()
+            && (tags.year.len() != 4 || !tags.year.bytes().all(|b| b.is_ascii_digit()))
+        {
+            return Err(invalid("expected a four-digit year"));
         }
-        let mut tag = b"ID3\x04\x00\x00".to_vec();
-        tag.extend(synchsafe(body.len()));
-        tag.extend(body);
-        Ok(tag)
+        let mut frames = Frames(b"ID3\x04\x00\x00\0\0\0\0".to_vec());
+        for (frame, value) in [
+            (b"TIT2", tags.title),
+            (b"TPE1", tags.artist),
+            (b"TALB", tags.album),
+            (b"TRCK", tags.track),
+            (b"TDRC", tags.year),
+            (b"TCON", tags.genre),
+        ] {
+            frames.text(frame, value)?;
+        }
+        if let Some(podcast) = self.podcast {
+            frames.podcast(podcast)?;
+        }
+        frames.chapters(self.chapters)?;
+        if let Some(cover) = self.cover {
+            frames.cover(cover)?;
+        }
+        let size = frames.0.len() - 10;
+        if size == 0 {
+            return Ok(Vec::new());
+        }
+        frames.0[6..10].copy_from_slice(&synchsafe(size));
+        Ok(frames.0)
     }
 }
 

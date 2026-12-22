@@ -45,6 +45,8 @@ To add a title and gapless playback information, use the following options. Prog
 granule --progress --stats --gapless --title "Episode 1" interview.wav episode.mp3
 ```
 
+The development CLI adds [batch encoding, JSON statistics and RF64 input](docs/usage.md#batch-encoding-and-rf64-in-050-unreleased). It automatically uses one thread for very short recordings. Both the CLI and Rust API support [podcast fields, cover art and chapters](docs/usage.md#podcast-metadata-in-050-unreleased).
+
 Run `granule` or `granule --help` for options and `granule --license` for license terms. See the [usage guide](docs/usage.md) for FFmpeg, streaming and error handling.
 
 ## Use the library

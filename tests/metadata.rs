@@ -66,3 +66,91 @@ fn empty_or_unrepresentable_metadata_is_never_silently_truncated() {
     assert_eq!(&id3[10..21], b"TIT2\0\0\x01\x17\0\0\x03");
     assert_eq!(&id3[21..], title.as_bytes());
 }
+
+#[test]
+fn chapter_ranges_and_podcast_fields_are_validated() {
+    use granule_mp3::metadata::{Chapter, Metadata, Podcast};
+    let chapter = |start_ms, end_ms, title| Chapter {
+        start_ms,
+        end_ms,
+        title,
+    };
+    let serialize = |chapters: &[Chapter<'_>]| {
+        Metadata {
+            chapters,
+            ..Metadata::default()
+        }
+        .id3v2()
+    };
+    for invalid in [
+        vec![chapter(5, 5, "Empty")],
+        vec![chapter(5, 4, "Backwards")],
+        vec![chapter(0, 10, "A"), chapter(9, 15, "B")],
+        vec![chapter(4, 9, "A"), chapter(0, 3, "B")],
+        vec![chapter(0, 1, " \n")],
+        vec![chapter(0, 1, "A\0B")],
+    ] {
+        assert!(serialize(&invalid).is_err());
+    }
+    let many: Vec<_> = (0..256).map(|i| chapter(i, i + 1, "音")).collect();
+    assert!(serialize(&many).is_err());
+    let tag = serialize(&many[..255]).unwrap();
+    assert!(tag.windows(6).any(|s| s == b"toc\0\x03\xff"));
+    assert!(tag.windows(6).any(|s| s == b"ch254\0"));
+    for url in [
+        "not-a-url",
+        "https://",
+        "https:///feed",
+        "ftp://example.org",
+        "http://a b",
+        "https://a\0b",
+        "https://a/é",
+    ] {
+        let metadata = Metadata {
+            podcast: Some(Podcast {
+                feed_url: url,
+                ..Podcast::default()
+            }),
+            ..Metadata::default()
+        };
+        assert!(metadata.id3v2().is_err());
+    }
+    let tags = Metadata {
+        podcast: Some(Podcast::default()),
+        ..Metadata::default()
+    }
+    .id3v2()
+    .unwrap();
+    assert_eq!(&tags[10..], b"PCST\0\0\0\x04\0\0\0\0\0\0");
+    assert!(
+        Metadata {
+            podcast: Some(Podcast {
+                description: "bad\0text",
+                ..Podcast::default()
+            }),
+            ..Metadata::default()
+        }
+        .id3v2()
+        .is_err()
+    );
+}
+
+#[test]
+fn covers_reject_unknown_truncated_and_oversized_input() {
+    use granule_mp3::metadata::{MAX_COVER_BYTES, Metadata};
+    let oversized = vec![0; MAX_COVER_BYTES + 1];
+    for data in [
+        b"GIF89a".as_slice(),
+        b"\x89PNG\r\n\x1a\n",
+        b"\xff\xd8\xff",
+        &[],
+        &oversized,
+    ] {
+        let result = Metadata {
+            cover: Some(data),
+            ..Metadata::default()
+        }
+        .id3v2();
+        assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::InvalidInput);
+    }
+}

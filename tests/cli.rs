@@ -497,3 +497,242 @@ fn public_reader_respects_pairs_data_boundary_and_truncation() {
         ErrorKind::UnexpectedEof
     );
 }
+
+#[test]
+fn episode_chapters_match_the_api_and_preserve_every_audio_byte() {
+    use granule_mp3::metadata::{Chapter, Metadata, Podcast, Tags};
+    let pcm: Vec<u8> = (0..4411 * 2)
+        .flat_map(|i| ((i * 911) as i16).to_le_bytes())
+        .collect();
+    let input = wav(&pcm);
+    let args = [
+        "--title",
+        "Bühne",
+        "--feed-url",
+        "https://example.org/feed",
+        "--episode-id",
+        "id:1",
+        "--keywords",
+        "a,b",
+        "--category",
+        "Arts",
+        "--description",
+        "An episode",
+        "--chapter",
+        "0",
+        "Intro",
+        "--chapter",
+        "0:00.052",
+        "Teil 2",
+    ];
+    let tag = Metadata {
+        tags: Tags {
+            title: "Bühne",
+            ..Tags::default()
+        },
+        podcast: Some(Podcast {
+            feed_url: "https://example.org/feed",
+            episode_id: "id:1",
+            description: "An episode",
+            category: "Arts",
+            keywords: "a,b",
+        }),
+        chapters: &[
+            Chapter {
+                start_ms: 0,
+                end_ms: 52,
+                title: "Intro",
+            },
+            Chapter {
+                start_ms: 52,
+                end_ms: 101,
+                title: "Teil 2",
+            },
+        ],
+        ..Metadata::default()
+    }
+    .id3v2()
+    .unwrap();
+    let path = env::temp_dir().join(format!("granule-chapters-{}.mp3", std::process::id()));
+    for gapless in [&[][..], &["--gapless"][..]] {
+        let plain = pipe(&[gapless, &["-", "-"]].concat(), &input);
+        let tagged = pipe(
+            &[&args[..], gapless, &["--serial", "-", "-"]].concat(),
+            &input,
+        );
+        assert!(plain.status.success() && tagged.status.success());
+        assert_eq!(
+            tagged.stdout.strip_prefix(tag.as_slice()).unwrap(),
+            plain.stdout
+        );
+        let file = pipe(
+            &[
+                &args[..],
+                gapless,
+                &[
+                    "--raw",
+                    "--rate",
+                    "44100",
+                    "--channels",
+                    "2",
+                    "-",
+                    path.to_str().unwrap(),
+                ],
+            ]
+            .concat(),
+            &pcm,
+        );
+        assert!(file.status.success() && file.stdout.is_empty());
+        assert_eq!(fs::read(&path).unwrap(), tagged.stdout);
+        fs::remove_file(&path).unwrap();
+    }
+}
+
+#[test]
+fn bad_podcast_input_does_not_leave_an_output_file() {
+    let path = env::temp_dir().join(format!("granule-bad-chapter-{}.mp3", std::process::id()));
+    let pcm = [0; 441 * 4];
+    let input = wav(&pcm);
+    for args in [
+        vec!["--chapter", "10", "Past the end"],
+        vec!["--chapter", "0.010", "At the end"],
+        vec!["--chapter", "0", "One", "--chapter", "0", "Two"],
+        vec!["--chapter", "0:61", "Invalid"],
+        vec!["--chapter", "0", " "],
+        vec!["--feed-url", "bad url"],
+        vec!["--cover", path.to_str().unwrap()],
+    ] {
+        let bad = pipe(&[args.as_slice(), &["-", "-"]].concat(), &input);
+        assert!(!bad.status.success() && bad.stdout.is_empty());
+    }
+    for dest in ["-", path.to_str().unwrap()] {
+        let bad = pipe(
+            &[
+                "--raw",
+                "--rate",
+                "44100",
+                "--channels",
+                "2",
+                "--chapter",
+                "1",
+                "Past the end",
+                "-",
+                dest,
+            ],
+            &pcm,
+        );
+        assert!(!bad.status.success() && bad.stdout.is_empty());
+        assert!(!path.exists());
+    }
+}
+
+#[test]
+fn batch_keeps_existing_files_and_continues_after_bad_input() {
+    let dir = env::temp_dir().join(format!("granule-batch-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let raw = (0..12000)
+        .flat_map(|i| ((i * 457) as i16).to_le_bytes())
+        .collect::<Vec<_>>();
+    let good = wav(&raw);
+    fs::write(dir.join("a.wav"), &good).unwrap();
+    fs::write(dir.join("b.wav"), &good[..good.len() - 30]).unwrap();
+    fs::write(dir.join("c.raw"), &raw).unwrap();
+    let args = [
+        "--stats-json",
+        "--title",
+        "Test",
+        "--gapless",
+        "--chapter",
+        "0",
+        "Start",
+    ];
+    let result = cli()
+        .current_dir(&dir)
+        .args(args)
+        .args(["--batch", "out", "b.wav", "a.wav"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success() && result.stdout.is_empty());
+    assert!(!dir.join("out/b.mp3").exists());
+    let stderr = String::from_utf8(result.stderr).unwrap();
+    let lines: Vec<_> = stderr.lines().collect();
+    assert_eq!(lines.len(), 2);
+    assert!(lines[0].contains(r#""ok":false"#));
+    assert!(lines[1].contains(r#""ok":true"#));
+    let expected = pipe(&[&args[..], &["-", "-"]].concat(), &good);
+    assert!(expected.status.success());
+    assert_eq!(fs::read(dir.join("out/a.mp3")).unwrap(), expected.stdout);
+    let raw_result = cli()
+        .current_dir(&dir)
+        .args(args)
+        .args([
+            "--raw",
+            "--rate",
+            "44100",
+            "--channels",
+            "2",
+            "--serial",
+            "--batch",
+            "out",
+            "c.raw",
+        ])
+        .output()
+        .unwrap();
+    assert!(raw_result.status.success() && raw_result.stdout.is_empty());
+    assert_eq!(fs::read(dir.join("out/c.mp3")).unwrap(), expected.stdout);
+    fs::write(dir.join("out/a.mp3"), b"keep").unwrap();
+    for invalid in [
+        &["--batch", "out", "a.wav"][..],
+        &["--batch", "out", "-"],
+        &["--batch", "out"],
+        &["--batch", "other", "a.wav", "a.wave"],
+        &["--stats-json", "--stats", "a.wav", "-"],
+        &["--progress", "--stats-json", "a.wav", "-"],
+    ] {
+        let bad = cli().current_dir(&dir).args(invalid).output().unwrap();
+        assert!(!bad.status.success() && bad.stdout.is_empty());
+    }
+    assert_eq!(fs::read(dir.join("out/a.mp3")).unwrap(), b"keep");
+    assert!(!dir.join("other/a.mp3").exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn automatic_mode_respects_length_overrides_and_raw_pipes() {
+    let raw = [0; 1102 * 4]; // 25 ms at 44.1 kHz falls between 1102 and 1103 samples.
+    let short = wav(&raw);
+    let long = wav(&[0; 1103 * 4]);
+    for (input, mode) in [(&short, "serial"), (&long, "parallel")] {
+        let auto = pipe(&["--stats", "--gapless", "-", "-"], input);
+        assert!(auto.status.success());
+        assert!(String::from_utf8_lossy(&auto.stderr).starts_with(&format!("{mode},")));
+        for (flag, forced) in [("--serial", "serial"), ("--parallel", "parallel")] {
+            let output = pipe(&["--stats-json", flag, "--gapless", "-", "-"], input);
+            assert!(output.status.success());
+            assert!(
+                String::from_utf8_lossy(&output.stderr).contains(&format!(r#""mode":"{forced}""#))
+            );
+            assert_eq!(output.stdout, auto.stdout);
+        }
+    }
+    let raw_output = pipe(
+        &[
+            "--raw",
+            "--rate",
+            "44100",
+            "--channels",
+            "2",
+            "--stats-json",
+            "-",
+            "-",
+        ],
+        &raw,
+    );
+    assert!(raw_output.status.success());
+    assert!(String::from_utf8_lossy(&raw_output.stderr).contains(r#""mode":"parallel""#));
+    assert_eq!(raw_output.stdout, pipe(&["-", "-"], &short).stdout);
+    for args in [["--serial", "--parallel"], ["--parallel", "--serial"]] {
+        let bad = cli().args(args).args(["-", "-"]).output().unwrap();
+        assert!(!bad.status.success() && bad.stdout.is_empty());
+    }
+}

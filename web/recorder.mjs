@@ -5,6 +5,7 @@ export function record({ kbps, gapless }, notify) {
   let context, worker, stream, source, node, timeout;
   let closed = false;
   let stopping = false;
+  let interrupted = false;
 
   function releaseMic() {
     source?.disconnect();
@@ -42,6 +43,12 @@ export function record({ kbps, gapless }, notify) {
     timeout = setTimeout(() => fail('Could not finish the recording. Please try again.'), 15000);
   }
 
+  function interrupt() {
+    if (closed || stopping) return;
+    interrupted = true;
+    stop();
+  }
+
   async function start() {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       throw new Error('Microphone access requires HTTPS or localhost and a supported browser.');
@@ -62,7 +69,10 @@ export function record({ kbps, gapless }, notify) {
           if (stopping) return;
           watchInput();
         }
-        if (data.type === 'done') cancel();
+        if (data.type === 'done') {
+          data.interrupted = interrupted;
+          cancel();
+        }
         notify(data);
       };
       worker.postMessage({ type: 'init', options: { sampleRate, kbps, gapless } });
@@ -83,7 +93,12 @@ export function record({ kbps, gapless }, notify) {
       channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1],
     });
     node.onprocessorerror = () => fail('Microphone processing failed. Please try again.');
-    track.onended = stop;
+    track.onended = interrupt;
+    // Mobile browsers can pause Web Audio without ending the input track.
+    // Drain the worklet before the no-input watchdog discards the recording.
+    context.onstatechange = () => {
+      if (context.state === 'interrupted' || context.state === 'suspended') interrupt();
+    };
     const port = node.port;
     worker.postMessage({ type: 'connect', port }, [port]);
     source.connect(node).connect(context.destination);

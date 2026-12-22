@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { MessageChannel, Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { createEncoder } from '../target/web/encoder.mjs';
+import { record } from '../target/web/recorder.mjs';
 
 const wasm = readFileSync(new URL('../target/web/granule.wasm', import.meta.url));
 
@@ -86,5 +87,76 @@ if (!isMainThread) {
   for (let i = 0; i < 32; i++) assert(stalled.process(input));
   assert.equal(stalled.process(input), false);
   assert.equal(events.at(-1), 'overrun');
-  console.log('Verified microphone capture, partial blocks, bounded queue and byte-identical MP3 export.');
+  // Drive the session controller through a real worklet port and worker.
+  // A mobile interruption can arrive with a partial block still in flight.
+  let context, capture, track;
+  const host = {
+    window: globalThis, isSecureContext: true,
+    navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }) } },
+    AudioContext: class {
+      constructor({ sampleRate }) {
+        context = this;
+        this.sampleRate = sampleRate;
+        this.state = 'running';
+        this.audioWorklet = { async addModule() {} };
+      }
+      async resume() {}
+      async close() { this.state = 'closed'; }
+      createMediaStreamSource() { return { connect: node => node, disconnect() {} }; }
+    },
+    AudioWorkletNode: class {
+      constructor() {
+        const { port1, port2 } = new MessageChannel();
+        capture = new Capture(port1);
+        this.port = port2;
+      }
+      connect() {}
+      disconnect() { capture.port.close(); }
+    },
+    Worker: class extends Worker {
+      constructor() {
+        super(new URL(import.meta.url));
+        this.on('message', data => this.onmessage({ data }));
+      }
+    },
+  };
+  const saved = Object.getOwnPropertyDescriptors(globalThis);
+  try {
+    Object.defineProperties(globalThis, Object.getOwnPropertyDescriptors(host));
+    const pcm = Float32Array.from({ length: 2048 + 128 }, (_, i) => Math.sin(i / 10));
+    const options = { kbps: 96, gapless: true };
+    const reference = createEncoder(module, { ...options, sampleRate: 48000, channels: 1, samplesPerChannel: pcm.length });
+    const expected = Buffer.concat([reference.push(pcm), reference.finish()]);
+    for (const reason of ['stop', 'suspended', 'interrupted', 'ended']) {
+      track = { readyState: 'live', stop() { this.readyState = 'ended'; } };
+      const result = await new Promise((resolve, reject) => {
+        const session = record(options, event => {
+          if (event.type === 'started') {
+            for (let i = 0; i < pcm.length; i += 128) capture.process([[pcm.subarray(i, i + 128)]]);
+          } else if (event.type === 'level') {
+            if (reason === 'stop') session.stop();
+            else if (reason === 'ended') track.onended();
+            else {
+              context.state = reason;
+              context.onstatechange();
+            }
+            // A second event during finalization must not change the result.
+            track.onended();
+          } else if (event.type === 'done') resolve(event);
+          else if (event.type === 'error') reject(new Error(event.message));
+        });
+      });
+      assert.equal(track.readyState, 'ended');
+      assert.equal(context.state, 'closed');
+      assert.equal(result.interrupted, reason !== 'stop');
+      assert.equal(result.samples, pcm.length);
+      assert.deepEqual(Buffer.from(await result.mp3.arrayBuffer()), expected);
+    }
+  } finally {
+    for (const key of Object.keys(host)) {
+      if (saved[key]) Object.defineProperty(globalThis, key, saved[key]);
+      else delete globalThis[key];
+    }
+  }
+  console.log('Verified microphone capture, interruptions, partial blocks, bounded queue and byte-identical MP3 export.');
 }

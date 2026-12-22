@@ -25,33 +25,41 @@ export function closeComparison() {
 dialog.addEventListener('close', () => { if (!dialog.open) dispose(); });
 $('close-compare').onclick = closeComparison;
 
-function controls(current, { tracks, duration }, names, files, preferred) {
+function controls(current, { tracks, duration }, names, files, preferred, fail) {
   const playback = player(current.context, duration);
   const a = $('ref-a'), b = $('ref-b');
   let active, test, heard;
   const on = (id, event, fn) => $(id).addEventListener(event, fn, { signal: current.events.signal });
   const click = (id, fn) => on(id, 'click', fn);
   const pair = () => [+a.value, +b.value];
+  const playing = () => playback.playing && current.context.state === 'running';
 
   function time() {
     const pos = playback.time();
     $('clip-time').textContent = clock(pos) + ' / ' + clock(duration);
     $('clip-seek').value = Math.floor(pos / duration * 1000);
     $('clip-seek').setAttribute('aria-valuetext', $('clip-time').textContent);
-    if (playback.playing) current.frame = requestAnimationFrame(time);
+    if (playing()) current.frame = requestAnimationFrame(time);
   }
 
   function refresh() {
     cancelAnimationFrame(current.frame);
-    $('toggle-clip').textContent = playback.playing ? 'Pause' : 'Play';
+    $('toggle-clip').textContent = playing() ? 'Pause' : 'Play';
     Array.from($('sources').children).forEach((el, i) => el.setAttribute('aria-pressed', i === active));
-    if (test && playback.playing) {
+    if (test && playing()) {
       heard.add(active);
       $('sources').children[active].classList.add('heard');
     }
     $('guess-a').disabled = $('guess-b').disabled = heard.size < 3;
     time();
   }
+
+  // Safari can leave resume() pending until a playback gesture. Retry
+  // on the user's click, including after an OS audio interruption.
+  function resume() {
+    if (current.context.state !== 'running') current.context.resume().catch(fail);
+  }
+  current.context.addEventListener('statechange', refresh, { signal: current.events.signal });
 
   function show(mode) {
     for (const id of ['testing', 'setup', 'score']) $(id).hidden = id !== mode;
@@ -68,6 +76,7 @@ function controls(current, { tracks, duration }, names, files, preferred) {
         : size(files[index].size);
       button.append(detail);
       button.onclick = () => {
+        resume();
         active = i;
         playback.select(i);
         refresh();
@@ -105,8 +114,11 @@ function controls(current, { tracks, duration }, names, files, preferred) {
   }
 
   click('toggle-clip', () => {
-    if (playback.playing) playback.pause();
-    else playback.play();
+    if (playing()) playback.pause();
+    else {
+      resume();
+      playback.play();
+    }
     refresh();
   });
   on('clip-seek', 'input', () => {
@@ -147,13 +159,15 @@ export async function compare(file, info, position, preferred) {
   function fail(error) {
     if (current !== session) return;
     dispose();
+    $('listen-ready').hidden = true;
     $('clip-progress').hidden = true;
     $('preparing').textContent = error.message || 'This browser cannot decode the excerpt.';
   }
   try {
     if (!window.AudioContext) throw new Error('This comparison requires a browser with Web Audio.');
     const context = current.context = new AudioContext();
-    await context.resume();
+    // Decoding and alignment can finish even if autoplay is blocked.
+    context.resume().catch(fail);
     const { clip, start, duration } = await excerpt(file, info, position);
     if (current !== session) return;
     $('clip-info').textContent = 'Loop from ' + clock(start) + ' · ' + duration.toFixed(1) + ' s · Level matched';
@@ -177,7 +191,7 @@ export async function compare(file, info, position, preferred) {
         const aligned = prepare(buffers);
         $('preparing').textContent = '';
         $('clip-progress').hidden = true;
-        controls(current, aligned, ['Original', ...rates.map(n => n + ' kbps')], files, preferred);
+        controls(current, aligned, ['Original', ...rates.map(n => n + ' kbps')], files, preferred, fail);
       } catch (error) { fail(error); }
     };
     worker.postMessage({ clip, rates });

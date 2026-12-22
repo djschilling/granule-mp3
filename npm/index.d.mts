@@ -27,8 +27,14 @@ export interface Recording {
   encodeChunks(options?: EncodeOptions): AsyncGenerator<Uint8Array<ArrayBuffer>, void, unknown>;
 }
 
-export function openWav(file: Blob, module?: WebAssembly.Module): Promise<Recording>;
-export function encodeWav(file: Blob, options?: EncodeOptions): Promise<Blob>;
+/** Positional reads from a caller-owned Node.js FileHandle. */
+export interface WavFileHandle {
+  stat(): Promise<{ size: number }>;
+  read(buffer: Uint8Array, offset: number, length: number, position: number): Promise<{ bytesRead: number }>;
+}
+
+export function openWav(file: Blob | WavFileHandle, module?: WebAssembly.Module): Promise<Recording>;
+export function encodeWav(file: Blob | WavFileHandle, options?: EncodeOptions): Promise<Blob>;
 
 /** Web Audio AudioBuffer shape, also usable without browser globals. */
 export interface PcmAudioBuffer {

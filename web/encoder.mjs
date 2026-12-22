@@ -17,20 +17,42 @@ function instantiate(module) {
 }
 
 export async function openWav(module, file) {
-  if (!(file instanceof Blob)) throw new TypeError('Expected a WAV File or Blob');
+  const blob = file instanceof Blob;
+  if (!blob && (typeof file?.stat !== 'function' || typeof file.read !== 'function')) {
+    throw new TypeError('Expected a WAV File, Blob or file handle');
+  }
+  const fileSize = blob ? file.size : (await file.stat()).size;
+  if (!Number.isSafeInteger(fileSize) || fileSize < 0) throw new RangeError('Invalid WAV file size');
   const { api, capacity, input, text, result } = instantiate(module);
+  // Use positional reads for large Node files. Some openAsBlob versions
+  // truncate the file size to 32 bits. The caller retains the file handle.
+  const buffer = blob ? null : new Uint8Array(Math.min(fileSize, capacity));
 
   async function load(offset, length) {
-    const data = await file.slice(offset, offset + length).arrayBuffer();
-    if (data.byteLength !== length) throw new Error('Truncated WAV data');
-    new Uint8Array(api.memory.buffer, input, length).set(new Uint8Array(data));
+    let data;
+    if (blob) {
+      data = new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
+      if (data.length !== length) throw new Error('Truncated WAV data');
+    } else {
+      let n = 0;
+      while (n < length) {
+        const { bytesRead } = await file.read(buffer, n, length - n, offset + n);
+        if (!Number.isInteger(bytesRead) || bytesRead <= 0 || bytesRead > length - n) {
+          throw new Error('Truncated WAV data');
+        }
+        n += bytesRead;
+      }
+      data = buffer.subarray(0, length);
+    }
+    new Uint8Array(api.memory.buffer, input, length).set(data);
   }
 
-  const size = Math.min(file.size, capacity);
+  const size = Math.min(fileSize, capacity);
   await load(0, size);
   const info = Object.freeze(JSON.parse(text.decode(result(api.granule_probe(size)))));
   const { offset, bytes, stride, rate } = info;
-  if (offset + bytes > file.size) throw new Error('Truncated WAV data');
+  if (!Number.isSafeInteger(offset + bytes)) throw new Error('WAV exceeds the safe file offset range');
+  if (offset + bytes > fileSize) throw new Error('Truncated WAV data');
   const duration = bytes / stride / rate;
   let busy = false;
 

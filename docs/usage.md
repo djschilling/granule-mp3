@@ -50,7 +50,7 @@ granule [OPTIONS] --raw --rate HZ --channels N [--format FORMAT] INPUT OUTPUT
 Use `--` before filenames beginning with a dash.
 
 - `-b` or `--bitrate` sets the total bitrate in kbit/s. The default is 96. Supported values are 32, 40, 48, 56, 64, 80, 96, 112, 128 and 160. Stereo also accepts 192, 224, 256 and 320.
-- WAV input supports little-endian RIFF/WAVE with signed 16-bit or 24-bit PCM, or 32-bit IEEE float. WAVE_FORMAT_EXTENSIBLE can also carry 24 significant bits left-aligned in 32 bits. The first `data` chunk after `fmt ` must have a known size. Other metadata is skipped. RF64 and multichannel input need conversion.
+- WAV input supports little-endian RIFF/WAVE with signed 16-bit or 24-bit PCM, or 32-bit IEEE float. WAVE_FORMAT_EXTENSIBLE can also carry 24 significant bits left-aligned in 32 bits. The first `data` chunk after `fmt ` must have a known size. Other metadata is skipped. Convert multichannel audio to mono or stereo first. RF64 support starts in 0.5.0.
 - Raw input requires `--rate HZ` and `--channels 1` or `--channels 2`. Select `--format s16le` (default), `s24le` (three bytes per sample) or `f32le`. Stereo order is left, right, left, right.
 - Float samples are normalized to ±1. Finite values outside that range are clipped. NaNs and infinities are errors. The encoder converts high-precision inputs directly to floating point for analysis, preserving values between 16-bit steps.
 - `--progress` reports elapsed audio time and the percentage when the input length is known. `--stats` prints the input sample count, duration, input and output rates, channel count, bitrate, output size including metadata, encoding time and speed. Both use stderr, leaving stdout available for audio.
@@ -65,6 +65,36 @@ ffmpeg -v error -i interview.flac -ar 44100 -ac 2 -f s16le - |
   granule --raw --rate 44100 --channels 2 -b 128 - interview.mp3
 ```
 
+### Batch encoding and RF64 in 0.5.0 (unreleased)
+
+Build the development CLI with `cargo build --release --bin granule`. Pass a destination directory followed by input paths. To encode a whole folder, use a shell that expands wildcards.
+
+```sh
+target/release/granule --batch mp3 --gapless -b 96 interviews/*.wav
+target/release/granule --stats-json --batch out one.wav two.rf64 2> results.jsonl
+target/release/granule --stats-json episode.wav - > episode.mp3 2> result.json
+```
+
+Granule creates the directory if needed. Each input gets its own encoder and an MP3 named after the input stem. Jobs run in argument order. Options and tags apply to every recording. For a raw batch, all files must share the same PCM layout. Batch mode requires file paths and rejects `-`.
+
+Duplicate destination paths in one command are rejected before encoding. Existing files are never overwritten. A failed job leaves successful outputs in place and the next job still runs. Any error makes the command exit with a nonzero status.
+
+**Thread selection.** The CLI chooses once per recording, including each file in a batch. It avoids starting workers for mono inputs up to 50 ms and stereo inputs up to 25 ms. Longer recordings use four threads. WAV and RF64 pipes carry a length in the header. Raw pipes of unknown length start in parallel immediately. Use `--serial` or `--parallel` to override the choice. Both statistics formats report the actual mode. The cutoffs are [measured heuristics](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/v0.5.0/README.md#short-recordings) and can vary in effectiveness by CPU and content.
+
+**JSON statistics.** `--stats-json` writes one UTF-8 JSON object per input on stderr, in order. Use it separately from `--stats` and `--progress`. Each result includes `input`, `output` and `ok`. Failed jobs include an `error` message. Command-level errors can omit both paths. Paths that cannot be represented in UTF-8 use replacement characters.
+
+| Successful result | Meaning |
+|---|---|
+| `mode` | `serial` or `parallel` |
+| `samples_per_channel`, `duration_seconds` | Source sample count per channel and duration |
+| `input_hz`, `output_hz`, `channels`, `bitrate_kbps` | Input and MP3 sample rates, channel count and total CBR bitrate |
+| `output_bytes` | Complete MP3 size including ID3 and Info metadata |
+| `elapsed_seconds`, `speed` | Encoding time including audio I/O and ratio of source duration to elapsed time |
+
+**RF64.** The CLI and Rust `wav::Reader` detect RF64 from the header and stream recordings larger than 4 GiB without seeking. The first chunk must be `ds64` with known container and audio lengths and at most 4,096 extra size entries. A zero sample count is treated as unspecified. The PCM formats and channel limits match RIFF. For live audio of unknown length use `--raw`.
+
+The optional gapless Info frame still has a 32-bit MP3 byte count. Omit `--gapless` if the **output** would reach 4 GiB excluding ID3. An RF64 input over 4 GiB can still use gapless playback when its compressed output fits.
+
 ## Metadata and gapless playback
 
 ```sh
@@ -78,6 +108,45 @@ For WAV or a regular raw file, Granule knows the input length and can write gapl
 
 ```sh
 granule --raw --format f32le --rate 96000 --channels 2 --gapless - live.mp3 < live.f32le
+```
+
+### Podcast metadata in 0.5.0 (unreleased)
+
+Build the development CLI with `cargo build --release --bin granule`. For an episode longer than 83.5 seconds, try
+
+```sh
+target/release/granule --title "On location" --album "Field Notes" --artist "River" \
+  --feed-url "https://example.org/feed.xml" --episode-id "field-notes-42" \
+  --description "A conversation by the river" --category "Arts" --keywords "sound,nature" \
+  --cover cover.jpg --chapter 0 "Introduction" --chapter 1:23.500 "Interview" \
+  --gapless episode.wav episode.mp3
+```
+
+Each feature is optional. The ID3v2.4 tag precedes the optional Info frame. The encoded audio bytes stay identical.
+
+- **Show and episode.** Use `--album` for the show and `--title` for the episode. `--podcast` sets the podcast marker (`PCST`). Any of `--feed-url` (`WFED`), `--episode-id` (`TGID`), `--description` (`TDES`), `--category` (`TCAT`) and `--keywords` (`TKWD`) also sets it. Use the RSS item GUID and an ASCII HTTP(S) feed URL. Granule stores the URL without contacting the feed. Support for these [podcast extensions](https://docs.mp3tag.de/mapping/) varies by player.
+- **Cover.** `--cover FILE` embeds one JPEG or PNG of up to 16 MiB as the front cover (`APIC`). Granule checks the file signature and end marker, then embeds the original bytes. Any metadata in the image is preserved.
+- **Chapters.** Repeat `--chapter TIME "Title"` in increasing order for up to 255 entries. Use seconds, `MM:SS` or `HH:MM:SS` with up to three fractional digits. Each chapter ends at the next start. The last ends at the recording duration rounded up to milliseconds. The limit is 4,294,967,295 ms. Raw streams of unknown length require file output so Granule can fill in the final time. WAV pipes can use stdout.
+- **Player compatibility.** Granule writes [CHAP and an ordered CTOC](https://id3.org/id3v2-chapters-1.0) with UTF-8 titles. FFprobe 9.0.1 skipped chapters with titles longer than 126 UTF-8 bytes in our tests. Mutagen read the full titles. Keep titles short for wider compatibility.
+
+In Rust, provide explicit start and end times in milliseconds. Use ordered, non-overlapping intervals within the recording. Write the tag once before streaming the audio.
+
+```rust
+use granule_mp3::metadata::{Chapter, Metadata, Podcast, Tags};
+use std::io::{self, Write};
+
+fn write_intro(out: &mut impl Write, cover: &[u8]) -> io::Result<()> {
+    let tag = Metadata {
+        tags: Tags { title: "On location", album: "Field Notes", ..Tags::default() },
+        podcast: Some(Podcast { episode_id: "field-notes-42", ..Podcast::default() }),
+        cover: Some(cover),
+        chapters: &[
+            Chapter { start_ms: 0, end_ms: 83_500, title: "Introduction" },
+            Chapter { start_ms: 83_500, end_ms: 240_000, title: "Interview" },
+        ],
+    }.id3v2()?;
+    out.write_all(&tag)
+}
 ```
 
 ## Streaming with Rust
@@ -147,6 +216,19 @@ let mp3 = encode(&pcm, config)?;
 # assert!(!mp3.is_empty());
 # Ok(())
 # }
+```
+
+Use `EncoderWriter::auto` for the CLI's thread selection in Rust. Pass the total number of input samples per channel before resampling. This is a scheduling hint. A different actual length or block size has no effect on the choice. Use `config.prefers_parallel(samples_per_channel)` to check the recommendation without starting an encoder. WebAssembly stays serial.
+
+```rust
+use granule_mp3::{Channels, Config, EncoderWriter};
+
+fn encode_clip(pcm: &[i16]) -> std::io::Result<Vec<u8>> {
+    let config = Config::new(48000, Channels::Mono, 64).unwrap();
+    let mut writer = EncoderWriter::auto(config, pcm.len() as u64, Vec::new())?;
+    writer.push(pcm)?;
+    writer.finish()
+}
 ```
 
 For longer recordings, call `into_writer` on either encoder. The adapter buffers a bounded batch of MP3 frames and handles short writes. Use the existing interleaved methods or provide equal-length left and right slices with `push_stereo`, `push_stereo_i24` or `push_stereo_f32`. Separate channels require a stereo configuration. All three methods also work on the original encoders with an extra output vector argument.

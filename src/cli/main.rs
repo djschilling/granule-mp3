@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
 //! Encode WAV files and raw PCM streams using the Granule library.
 
+mod stats;
 mod stream;
+mod tags;
 use granule_mp3::wav;
 
-use granule_mp3::{
-    Channels, Config,
-    metadata::{Tags, gapless_frame},
-};
+use granule_mp3::{Channels, Config, metadata::gapless_frame};
+use stats::Stats;
 use std::{
     env,
     ffi::OsString,
@@ -23,20 +23,27 @@ const HELP: &str = "\
 Granule encodes WAV or raw PCM to constant-bitrate MP3.
 
 Usage: granule [OPTIONS] INPUT OUTPUT
+       granule [OPTIONS] --batch DIR INPUT...
 
 Use - for standard input or output. Existing files are never overwritten.
-WAV input supports 16/24-bit PCM or 32-bit float, mono or stereo, from 44100 Hz.
+RIFF and RF64 WAV input supports 16/24-bit PCM or 32-bit float, mono or stereo, from 44100 Hz.
 Higher rates are downsampled to 44100 or 48000 Hz.
+Short inputs use one thread by default (up to 50 ms mono or 25 ms stereo).
+Longer inputs and streams of unknown length use four threads.
 
 Options:
   -b, --bitrate KBPS   Total bitrate in kbit/s [default: 96]
-      --serial         Use one thread instead of four
+      --serial         Always use one thread
+      --parallel       Always use four threads
+      --batch DIR      Encode files in order to DIR/<stem>.mp3, continuing on errors
       --raw            Read raw interleaved little-endian PCM
       --format FORMAT  Raw samples: s16le (default), s24le or f32le
       --rate HZ        Raw input sample rate (at least 44100)
       --channels N     Raw input channel count (1 or 2)
       --progress       Show progress on stderr
       --stats          Show duration, output size and speed on stderr
+      --stats-json     Write one JSON result per input to stderr
+                       (cannot be combined with --stats or --progress)
       --gapless        Add an Info frame with encoder delay and padding
                        (raw stdin requires a file destination)
       --title TEXT     Set ID3v2.4 title
@@ -45,12 +52,23 @@ Options:
       --track TEXT     Set track number
       --year YYYY      Set recording year
       --genre TEXT     Set genre
+      --cover FILE     Embed a JPEG or PNG front cover (up to 16 MiB)
+      --chapter TIME TITLE
+                       Add a chapter at seconds, MM:SS or HH:MM:SS
+                       (optional .mmm, repeat in order, raw stdin needs file output)
+      --podcast        Mark as podcast (also implied by the next five options)
+      --feed-url URL   Podcast RSS feed URL
+      --episode-id ID  Episode identifier or RSS GUID
+      --description TEXT  Episode description
+      --category TEXT  Podcast category
+      --keywords TEXT  Podcast keywords
   -h, --help           Show this help
   -V, --version        Show the version
       --license        Show the license and upstream notices
 
 Examples:
   granule -b 128 input.wav output.mp3
+  granule --batch mp3 --stats-json first.wav second.wav
   granule --raw --rate 48000 --channels 1 -b 64 - - < voice.pcm > voice.mp3
 
 Licensed under LGPL-2.0-or-later. Includes code adapted from FLAME and LAME.
@@ -58,16 +76,53 @@ Run granule --license for details. No warranty.";
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-struct Options {
+struct Job {
     input: PathBuf,
     output: PathBuf,
+}
+
+fn jobs(paths: Vec<OsString>, batch: Option<PathBuf>) -> Result<Vec<Job>> {
+    let Some(dir) = batch else {
+        let [input, output]: [OsString; 2] = paths
+            .try_into()
+            .map_err(|_| "expected INPUT and OUTPUT (see --help)")?;
+        return Ok(vec![Job {
+            input: input.into(),
+            output: output.into(),
+        }]);
+    };
+    if paths.is_empty() || dir.as_os_str().is_empty() || dir.as_os_str() == "-" {
+        return Err("expected --batch DIR INPUT... (see --help)".into());
+    }
+    let mut jobs = Vec::with_capacity(paths.len());
+    let mut names = std::collections::HashSet::new();
+    for path in paths {
+        if path == "-" {
+            return Err("--batch requires file inputs, not stdin".into());
+        }
+        let input = PathBuf::from(path);
+        let name = input.file_name().ok_or("expected an input file name")?;
+        let output = dir.join(name).with_extension("mp3");
+        if !names.insert(output.clone()) {
+            return Err(format!("multiple inputs map to {}", output.display()).into());
+        }
+        jobs.push(Job { input, output });
+    }
+    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(jobs)
+}
+
+struct Options {
+    jobs: Vec<Job>,
+    batch: bool,
     raw: Option<(u32, Channels, Format)>,
     progress: bool,
     stats: bool,
+    json: bool,
     gapless: bool,
-    id3: Vec<u8>,
+    tags: tags::TagOptions,
     bitrate: u16,
-    serial: bool,
+    force_serial: Option<bool>,
 }
 
 fn number(args: &mut impl Iterator<Item = OsString>, name: &str) -> Result<u32> {
@@ -83,15 +138,15 @@ fn parse() -> Result<Option<Options>> {
         return Ok(None);
     }
     let mut paths = Vec::new();
-    let (mut raw, mut serial) = (false, false);
+    let mut batch = None;
+    let mut json = false;
+    let mut raw = false;
+    let mut force_serial = None;
     let (mut rate, mut channels) = (None, None);
     let mut bitrate = 96;
     let (mut progress, mut stats, mut gapless) = (false, false, false);
     let mut format = None;
-    let mut fields = [const { String::new() }; 6];
-    const TAGS: [&str; 6] = [
-        "--title", "--artist", "--album", "--track", "--year", "--genre",
-    ];
+    let mut tags = tags::TagOptions::default();
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("-h" | "--help") => {
@@ -114,10 +169,25 @@ fn parse() -> Result<Option<Options>> {
                 paths.extend(args);
                 break;
             }
-            Some("--serial") => serial = true,
+            Some(flag @ ("--serial" | "--parallel")) => {
+                let serial = flag == "--serial";
+                if force_serial.is_some_and(|prev| prev != serial) {
+                    return Err("--serial and --parallel cannot be combined".into());
+                }
+                force_serial = Some(serial);
+            }
             Some("--raw") => raw = true,
             Some("--progress") => progress = true,
             Some("--stats") => stats = true,
+            Some("--stats-json") => json = true,
+            Some("--batch") => {
+                if batch.is_some() {
+                    return Err("expected only one --batch directory".into());
+                }
+                batch = Some(PathBuf::from(
+                    args.next().ok_or("expected a directory after --batch")?,
+                ));
+            }
             Some("--gapless") => gapless = true,
             Some("--format") => {
                 format = Some(match args.next().as_deref().and_then(|s| s.to_str()) {
@@ -126,14 +196,6 @@ fn parse() -> Result<Option<Options>> {
                     Some("f32le") => Format::F32,
                     _ => return Err("expected --format s16le, s24le or f32le".into()),
                 });
-            }
-            Some(flag) if TAGS.contains(&flag) => {
-                let value = args
-                    .next()
-                    .and_then(|a| a.into_string().ok())
-                    .filter(|s| !s.is_empty())
-                    .ok_or_else(|| format!("expected UTF-8 text after {flag}"))?;
-                fields[TAGS.iter().position(|&k| k == flag).unwrap()] = value;
             }
             Some("-b" | "--bitrate") => {
                 bitrate =
@@ -148,53 +210,41 @@ fn parse() -> Result<Option<Options>> {
                 })
             }
             Some(flag) if flag.starts_with('-') && flag != "-" => {
-                return Err(format!("unknown option {flag}").into());
+                tags.parse(flag, &mut args)?;
             }
             _ => paths.push(arg),
         }
     }
-    let [input, output]: [OsString; 2] = paths
-        .try_into()
-        .map_err(|_| "expected INPUT and OUTPUT (see --help)")?;
+    if json && (stats || progress) {
+        return Err("--stats-json cannot be combined with --stats or --progress".into());
+    }
     let raw = match (raw, rate, channels) {
         (true, Some(hz), Some(ch)) => Some((hz, ch, format.unwrap_or(Format::S16))),
         (false, None, None) if format.is_none() => None,
         (true, _, _) => return Err("--raw requires --rate and --channels".into()),
         _ => return Err("--rate, --channels and --format require --raw".into()),
     };
-    let [title, artist, album, track, year, genre] = &fields;
-    let id3 = Tags {
-        title,
-        artist,
-        album,
-        track,
-        year,
-        genre,
-    }
-    .id3v2()?;
     Ok(Some(Options {
         progress,
         stats,
+        json,
         gapless,
-        id3,
-        input: input.into(),
-        output: output.into(),
+        tags,
+        batch: batch.is_some(),
+        jobs: jobs(paths, batch)?,
         raw,
         bitrate,
-        serial,
+        force_serial,
     }))
 }
 
-fn run() -> Result<()> {
-    let Some(opts) = parse()? else {
-        return Ok(());
-    };
-    let stdout = opts.output.as_os_str() == "-";
+fn encode_one(opts: &Options, job: &Job) -> Result<Stats> {
+    let stdout = job.output.as_os_str() == "-";
     let mut file_len = None;
-    let reader: Box<dyn Read> = if opts.input.as_os_str() == "-" {
+    let reader: Box<dyn Read> = if job.input.as_os_str() == "-" {
         Box::new(io::stdin().lock())
     } else {
-        let file = File::open(&opts.input).map_err(|e| format!("{}: {e}", opts.input.display()))?;
+        let file = File::open(&job.input).map_err(|e| format!("{}: {e}", job.input.display()))?;
         let meta = file.metadata()?;
         if meta.is_file() {
             file_len = Some(meta.len());
@@ -215,6 +265,15 @@ fn run() -> Result<()> {
         return Err("incomplete PCM sample or channel pair".into());
     }
     let total = len.map(|bytes| bytes / stride);
+    let serial = opts
+        .force_serial
+        .unwrap_or_else(|| total.is_some_and(|n| !config.prefers_parallel(n)));
+    let needs_end_time = opts.tags.has_chapters() && total.is_none();
+    if needs_end_time && stdout {
+        return Err("--chapter needs a file destination for raw PCM of unknown length".into());
+    }
+    let id3 = opts.tags.id3v2(total, hz)?;
+    let id3_len = id3.len();
     let info = if opts.gapless {
         if total.is_none() && stdout {
             return Err("--gapless needs a file destination for raw PCM of unknown length".into());
@@ -230,10 +289,11 @@ fn run() -> Result<()> {
     let start = Instant::now();
     let mut last = start;
     let encode = |out: &mut dyn Write| -> Result<(u64, u64)> {
-        out.write_all(&opts.id3)?;
+        out.write_all(&id3)?;
+        drop(id3);
         out.write_all(&info)?;
         let mut audio = input.take(len.unwrap_or(u64::MAX));
-        let result = stream::encode(config, opts.serial, format, &mut audio, out, |n| {
+        let result = stream::encode(config, serial, format, &mut audio, out, |n| {
             if opts.progress && last.elapsed() >= Duration::from_millis(200) {
                 let seconds = n as f64 / f64::from(hz);
                 if let Some(total) = total {
@@ -255,11 +315,19 @@ fn run() -> Result<()> {
     let (samples, bytes) = if stdout {
         encode(&mut io::stdout().lock())?
     } else {
-        let mut file = File::create_new(&opts.output)
-            .map_err(|e| format!("{}: {e}", opts.output.display()))?;
+        let mut file =
+            File::create_new(&job.output).map_err(|e| format!("{}: {e}", job.output.display()))?;
         let result = encode(&mut file).and_then(|counts| {
+            if needs_end_time {
+                let final_tag = opts.tags.id3v2(Some(counts.0), hz)?;
+                if final_tag.len() != id3_len {
+                    return Err("chapter tag size changed during encoding".into());
+                }
+                file.rewind()?;
+                file.write_all(&final_tag)?;
+            }
             if opts.gapless && total.is_none() {
-                file.seek(SeekFrom::Start(opts.id3.len() as u64))?;
+                file.seek(SeekFrom::Start(id3_len as u64))?;
                 file.write_all(&gapless_frame(config, counts.0)?)?;
                 file.flush()?;
             }
@@ -267,7 +335,7 @@ fn run() -> Result<()> {
         });
         if result.is_err() {
             drop(file);
-            let _ = fs::remove_file(&opts.output);
+            let _ = fs::remove_file(&job.output);
         }
         result?
     };
@@ -275,26 +343,57 @@ fn run() -> Result<()> {
     if opts.progress {
         eprintln!("\rEncoded 100% ({seconds:.2} s)     ");
     }
-    if opts.stats {
-        let elapsed = start.elapsed().as_secs_f64().max(1e-9);
-        let speed = seconds / elapsed;
-        let size = bytes + (opts.id3.len() + info.len()) as u64;
-        let mode = if opts.serial { "serial" } else { "parallel" };
-        eprintln!(
-            "{mode}, {samples} samples/channel, {seconds:.3} s, {hz} -> {} Hz, {} ch, {} kbit/s, {size} bytes, {elapsed:.3} s elapsed, {speed:.2}x realtime",
-            config.sample_rate(),
-            ch.count(),
-            config.kbps()
-        );
+    Ok(Stats {
+        config,
+        serial,
+        samples,
+        bytes: bytes + (id3_len + info.len()) as u64,
+        elapsed: start.elapsed(),
+    })
+}
+
+fn run(opts: Options) -> ExitCode {
+    let mut status = ExitCode::SUCCESS;
+    for job in &opts.jobs {
+        if opts.batch && (opts.progress || opts.stats) {
+            eprintln!("{} -> {}", job.input.display(), job.output.display());
+        }
+        match encode_one(&opts, job) {
+            Ok(stats) => {
+                if opts.stats || opts.json {
+                    stats.print(job, opts.json);
+                }
+            }
+            Err(error) => {
+                status = ExitCode::FAILURE;
+                if opts.json {
+                    stats::error(Some(job), &error.to_string());
+                } else if opts.batch {
+                    eprintln!("granule: {}: {error}", job.input.display());
+                } else {
+                    eprintln!("granule: {error}");
+                }
+            }
+        }
     }
-    Ok(())
+    status
 }
 
 fn main() -> ExitCode {
-    match run() {
-        Ok(()) => ExitCode::SUCCESS,
+    match parse() {
+        Ok(Some(opts)) => run(opts),
+        Ok(None) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("granule: {e}");
+            // Parsing may have failed before reaching the reporting option.
+            if env::args_os()
+                .skip(1)
+                .take_while(|a| a != "--")
+                .any(|a| a == "--stats-json")
+            {
+                stats::error(None, &e.to_string());
+            } else {
+                eprintln!("granule: {e}");
+            }
             ExitCode::FAILURE
         }
     }

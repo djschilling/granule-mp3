@@ -9,7 +9,7 @@ enum Mode {
 }
 
 /// Send tag-free MP3 frames to a [Write] destination in bounded batches.
-/// Construct with [Encoder::into_writer] or [ParallelEncoder::into_writer].
+/// Construct with [Self::auto], [Encoder::into_writer] or [ParallelEncoder::into_writer].
 /// Dropping the adapter discards pending audio.
 ///
 /// Invalid PCM is rejected before any part of that block is encoded.
@@ -44,6 +44,19 @@ fn failed() -> io::Error {
 }
 
 impl<W: Write> EncoderWriter<W> {
+    /// Choose the encoder once using [Config::prefers_parallel]. The length
+    /// is a scheduling hint in input samples per channel, not a limit.
+    ///
+    /// # Errors
+    /// Returns an I/O error if a required worker thread cannot start.
+    pub fn auto(config: Config, samples_per_channel: u64, output: W) -> io::Result<Self> {
+        if config.prefers_parallel(samples_per_channel) {
+            Ok(Encoder::parallel(config)?.into_writer(output))
+        } else {
+            Ok(Encoder::new(config).into_writer(output))
+        }
+    }
+
     pub(super) fn serial(config: Config, encoder: Encoder, output: W) -> Self {
         Self::new(config, Mode::Serial(encoder), output)
     }

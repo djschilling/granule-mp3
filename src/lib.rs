@@ -195,6 +195,21 @@ impl Config {
         self.kbps
     }
 
+    /// Recommend whether to start workers for a recording of known length.
+    /// Pass the total number of input samples per channel before resampling.
+    /// This is a timing heuristic, independent of the size of each input block.
+    /// [EncoderWriter::auto] makes this choice once when creating a writer.
+    pub fn prefers_parallel(self, samples_per_channel: u64) -> bool {
+        // Starting three threads costs more than it saves on very short clips.
+        // Use input time so a higher source rate does not move the cutoff.
+        let milliseconds = match self.channels {
+            Channels::Mono => 50,
+            Channels::Stereo => 25,
+        };
+        let cutoff = u64::from(self.input_sample_rate) * milliseconds / 1000;
+        !cfg!(target_family = "wasm") && samples_per_channel > cutoff
+    }
+
     pub(crate) fn high_profile(self) -> bool {
         self.channels == Channels::Stereo && matches!(self.kbps, 64 | 80)
     }

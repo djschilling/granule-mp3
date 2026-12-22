@@ -25,6 +25,50 @@ assert.equal((await openWav(module, bounded.clip)).duration, 20);
 assert.equal((await excerpt(wav, info, 500)).duration, 1);
 await assert.rejects(excerpt(wav, { ...info, bytes: 40 }, 0), /quarter second/);
 
+// Wrap the same samples in RF64. Excerpts should remain ordinary RIFF WAV
+// files even if the full recording uses 64-bit sizes.
+const riff = Buffer.from(await wav.arrayBuffer());
+const ds64 = Buffer.alloc(36);
+ds64.write('ds64');
+ds64.writeUInt32LE(28, 4);
+ds64.writeBigUInt64LE(BigInt(riff.length + 36 - 8), 8);
+ds64.writeBigUInt64LE(BigInt(info.bytes), 16);
+ds64.writeBigUInt64LE(BigInt(info.bytes / info.stride), 24);
+riff.write('RF64');
+riff.writeUInt32LE(0xffffffff, 4);
+riff.writeUInt32LE(0xffffffff, info.offset - 4);
+const rf64 = new Blob([riff.subarray(0, 12), ds64, riff.subarray(12)]);
+const large = await openWav(module, rf64);
+assert.equal(large.info.bytes, info.bytes);
+assert.equal(large.info.offset, info.offset + 36);
+const section = await excerpt(rf64, large.info, 4);
+assert.equal(await section.clip.slice(0, 4).text(), 'RIFF');
+const short = await openWav(module, section.clip);
+const encode = async source => (await source.encode()).arrayBuffer();
+assert.deepEqual(await encode(short), await encode(sliced));
+assert.deepEqual(await encode(large), await encode(await openWav(module, wav)));
+await assert.rejects(openWav(module, rf64.slice(0, -1)), /Truncated/);
+
+// Probe a 64-bit length without allocating a multi-gigabyte fixture.
+const prefix = Buffer.from(await rf64.slice(0, large.info.offset).arrayBuffer());
+const headerOnly = bytes => {
+  prefix.writeBigUInt64LE(BigInt(bytes + prefix.length - 8), 20);
+  prefix.writeBigUInt64LE(BigInt(bytes), 28);
+  prefix.writeBigUInt64LE(BigInt(bytes / info.stride), 36);
+  return {
+    stat: async () => ({ size: bytes + prefix.length }),
+    async read(buffer, offset, length, position) {
+      assert.equal(position, 0);
+      buffer.set(prefix, offset);
+      return { bytesRead: length };
+    }
+  };
+};
+const beyond = 2 ** 32 + 4096;
+const probed = await openWav(module, headerOnly(beyond));
+assert.equal(probed.info.bytes, beyond);
+assert.equal(probed.duration, beyond / info.stride / info.rate);
+
 // Exhaust all ten-round sequences. Scoring must never reveal an interim answer.
 assert.equal(rounds, 10);
 for (let mask = 0; mask < 2 ** rounds; mask++) {
@@ -97,4 +141,4 @@ assert.deepEqual(starts.slice(3).map(s => s.offset), [0.5, 0.5 + b.offset, 0.5])
 playback.pause();
 assert.equal(stops.length, 6);
 assert.equal(playback.time(), 0.5);
-console.log('Verified excerpts, bitrate sizes, all 1024 ABX sequences, synchronized playback and levels.');
+console.log('Verified RIFF and RF64 excerpts, bitrate sizes, all 1024 ABX sequences, synchronized playback and levels.');

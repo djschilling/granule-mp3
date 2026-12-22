@@ -72,7 +72,10 @@ function drawSignal() {
     ctx.fillRect(i * step, (height - amp) / 2, step - 1.5, amp);
   }
 }
-new ResizeObserver(() => levels ? drawSignal() : drawWaves()).observe($('panel'));
+// Changing a canvas backing store during layout can trigger a WebKit resize loop.
+new ResizeObserver(() => {
+  requestAnimationFrame(() => levels ? drawSignal() : drawWaves());
+}).observe($('panel'));
 
 function playback() {
   const playing = !audio.paused;
@@ -180,7 +183,7 @@ function done({ mp3, elapsed }) {
   encoding(false);
   output = URL.createObjectURL(mp3);
   $('download').href = output;
-  $('download').download = file.name.replace(/\.wave?$/i, '') + '-' + $('bitrate').value + 'kbps.mp3';
+  $('download').download = file.name.replace(/\.(?:wave?|rf64)$/i, '') + '-' + $('bitrate').value + 'kbps.mp3';
   $('encoded').disabled = false;
   $('sizes').textContent = size(file.size) + ' → ' + size(mp3.size);
   $('speed').textContent = (elapsed / 1000).toFixed(2) + ' s · ' + (seconds * 1000 / Math.max(1, elapsed)).toFixed(1) + '× real time';
@@ -300,12 +303,12 @@ function recorded(data) {
   $('drop').hidden = $('record').hidden = true;
   $('recording').hidden = $('player').hidden = $('result').hidden = false;
   $('sizes').textContent = size(data.mp3.size);
-  $('speed').textContent = 'Recording complete';
+  $('speed').textContent = data.interrupted ? 'Recording interrupted' : 'Recording complete';
   output = URL.createObjectURL(data.mp3);
   $('download').href = output;
   $('download').download = name;
   $('download').hidden = false;
-  $('status').textContent = 'Recording complete. Play or download your MP3.';
+  $('status').textContent = $('speed').textContent + '. Play or download your MP3.';
   switchTo(true);
   updateTime();
   $('download').focus({ preventScroll: true });

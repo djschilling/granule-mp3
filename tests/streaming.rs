@@ -262,3 +262,28 @@ fn finish_bounds_include_delay_on_empty_and_partial_input() {
         }
     }
 }
+
+#[test]
+fn automatic_writer_uses_total_input_duration_and_preserves_samples() {
+    use granule_mp3::EncoderWriter;
+    for hz in [44100, 48000, 88200, 96000, 100000] {
+        for (channels, ms) in [(Mono, 50), (Stereo, 25)] {
+            let config = Config::for_input(hz, channels, 96).unwrap();
+            let cutoff = u64::from(hz) * ms / 1000;
+            assert!(!config.prefers_parallel(0));
+            assert!(!config.prefers_parallel(cutoff));
+            assert!(config.prefers_parallel(cutoff + 1));
+            assert!(config.prefers_parallel(u64::MAX));
+            // An inaccurate hint or a different block length cannot change the MP3.
+            let pcm = signal((cutoff as usize + 1) * channels.count());
+            let expected = encode(&pcm, config).unwrap();
+            for hint in [cutoff, cutoff + 1] {
+                let mut writer = EncoderWriter::auto(config, hint, Vec::new()).unwrap();
+                for chunk in pcm.chunks(127 * channels.count()) {
+                    writer.push(chunk).unwrap();
+                }
+                assert_eq!(writer.finish().unwrap(), expected);
+            }
+        }
+    }
+}

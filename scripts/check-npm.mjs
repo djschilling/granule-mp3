@@ -29,6 +29,7 @@ try {
   writeFileSync(join(dir, 'test.mjs'), `
     import assert from 'node:assert/strict';
     import { openAsBlob, readFileSync } from 'node:fs';
+    import { open } from 'node:fs/promises';
     import { createEncoder, encodeWav, openWav } from 'granule-mp3';
     const file = await openAsBlob('./input.wav');
     const expected = readFileSync('expected.mp3');
@@ -36,6 +37,22 @@ try {
     const [one, two] = await Promise.all([encodeWav(file), encodeWav(file)]);
     await match(one);
     await match(two);
+    const handle = await open('input.wav', 'r');
+    try {
+      await match(await encodeWav(handle));
+      const partial = {
+        stat: () => handle.stat(),
+        read: (buf, off, len, pos) => handle.read(buf, off, Math.min(8192, len), pos)
+      };
+      await match(await (await openWav(partial)).encode());
+      await assert.rejects(openWav({ ...partial, read: async () => ({ bytesRead: 0 }) }), /Truncated/);
+      // Positional reads leave the caller's file position untouched.
+      const magic = Buffer.alloc(4);
+      await handle.read(magic);
+      assert.equal(magic.toString(), 'RIFF');
+    } finally {
+      await handle.close();
+    }
     assert.equal(one.type, 'audio/mpeg');
     const wasm = readFileSync(new URL(import.meta.resolve('granule-mp3/granule.wasm')));
     const recording = await openWav(file, await WebAssembly.compile(wasm));
@@ -114,6 +131,9 @@ try {
     declare const file: File;
     const options: EncodeOptions = { signal: new AbortController().signal, onProgress: n => n.toFixed(2) };
     const recording: Recording = await openWav(file);
+    declare const handle: import('granule-mp3').WavFileHandle;
+    await openWav(handle);
+    await encodeWav(handle, options);
     const blob: Blob = await encodeWav(file, options);
     for await (const chunk of recording.encodeChunks()) new Blob([chunk]);
     const stream: PcmEncoder = await createEncoder({ sampleRate: 48000, channels: 2 });

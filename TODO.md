@@ -17,7 +17,7 @@ Keep the native encoder in Rust with no external crates or C dependencies. Prese
 - [x] Cache the effective bit cost of each quantization candidate. [Pricing took 6.91% less time](benchmarks/v0.5.0/README.md#pricing-quantization-candidates) on the M5 Pro. Whole-file timing remained inconclusive.
 - [x] Specialize pair costs during table construction and reuse the spare price lane when sampling the rate-distortion curve. [Isolated timings](benchmarks/v0.5.0/README.md#quantization-tables-and-rate-distortion-curves) fell by 0.37% and 3.15% respectively on the M5 Pro.
 - [ ] Reduce total serial time further on active frames. A separate coefficient refinement thread and a larger worker queue did not consistently improve throughput. Keep reservoir decisions, calibration and feedback in order.
-- [ ] Measure the crossover between serial and parallel encoding for short clips. Consider automatic selection for inputs of known length, retaining explicit mode selection.
+- [x] Measure the [crossover for short clips](benchmarks/v0.5.0/README.md#short-recordings). Select a mode per known-length recording and keep explicit mode selection.
 - [x] Investigate the Intel Mac slowdown and compare runtime CPU dispatch with portable output. See the [paired benchmarks](benchmarks/x86-dispatch/README.md) and [original measurements](benchmarks/platforms/README.md).
 - [ ] Repeat the paired comparison on an idle physical Intel Mac and profile serial encoding there. Hosted runners share CPU resources.
 
@@ -44,8 +44,8 @@ Explore peak RSS below 8 MiB serial and 9 MiB parallel on the same corpus if thr
 
 ### 5. Improve podcast and CLI workflows
 
-- [ ] Add optional ID3v2.4 cover art (APIC), chapter markers (CHAP and CTOC) and podcast metadata. Validate tags in independent readers.
-- [ ] Support batch encoding, machine-readable statistics via `--stats-json` and RF64 WAV inputs larger than 4 GiB. Keep binary stdout clean and document Info frame limits.
+- [x] Add optional ID3v2.4 cover art (APIC), chapter markers (CHAP and CTOC) and podcast metadata. Validate tags in independent readers.
+- [x] Support batch encoding, machine-readable statistics via `--stats-json` and RF64 WAV inputs larger than 4 GiB. Keep binary stdout clean and document Info frame limits.
 
 ### 6. Verify before release
 

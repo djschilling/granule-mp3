@@ -16,6 +16,11 @@
 - Expose a streaming WAV reader and output size bounds for both encoders, including the final lookahead and reservoir drain.
 - Add incremental PCM input and MP3 output in JavaScript and WebAssembly via `createEncoder`, with optional gapless metadata for known-length recordings.
 - Record from the microphone in the browser demo, preview the MP3 and download it. Capture and encoding run locally.
+- Finish captured audio when the browser suspends recording. Let Safari prepare bitrate comparisons while playback is blocked and resume on a tap.
+- Add optional ID3v2.4 podcast fields, JPEG and PNG front covers and ordered chapters to the Rust API and CLI. Existing text tags, gapless metadata and encoded audio stay byte-identical.
+- Encode multiple files with `--batch DIR` and emit one JSON result per input on stderr with `--stats-json`.
+- Stream RF64 WAV recordings larger than 4 GiB in Rust, the CLI and WebAssembly.
+- Avoid worker startup for clips up to 50 ms mono or 25 ms stereo. The CLI selects a mode per input and accepts `--serial` or `--parallel` overrides. Rust callers can opt in with `EncoderWriter::auto`.
 
 The existing encoder methods and CLI options remain available. The streaming examples now accept input rates above 48 kHz for comparisons with FLAME.
 

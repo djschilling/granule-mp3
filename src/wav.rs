@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-//! Streaming RIFF reader for integer and floating-point PCM. Skip metadata without seeking.
+//! Streaming RIFF and RF64 reader for integer and floating-point PCM. Skip metadata without seeking.
 use crate::Channels;
 use std::io::{self, Read};
 
@@ -64,6 +64,71 @@ fn skip(input: &mut impl Read, len: u64) -> io::Result<()> {
     Ok(())
 }
 
+// RF64 stores sizes for 0xffffffff placeholders in the leading ds64 chunk.
+// Repeated chunk IDs consume their table entries in file order.
+#[derive(Default)]
+struct Sizes {
+    data: u64,
+    samples: u64,
+    extra: std::collections::BTreeMap<[u8; 4], std::collections::VecDeque<u64>>,
+}
+
+impl Sizes {
+    fn read(input: &mut impl Read) -> io::Result<(Self, u64)> {
+        if read::<4>(input)? != *b"ds64" {
+            return Err(invalid("RF64 requires a leading ds64 chunk"));
+        }
+        let len = u64::from(u32::from_le_bytes(read(input)?));
+        if len < 28 || len == u64::from(u32::MAX) {
+            return Err(invalid("invalid RF64 ds64 size"));
+        }
+        let riff = u64::from_le_bytes(read(input)?);
+        let mut sizes = Self {
+            data: u64::from_le_bytes(read(input)?),
+            samples: u64::from_le_bytes(read(input)?),
+            ..Self::default()
+        };
+        let count = u32::from_le_bytes(read(input)?);
+        let used = 28 + 12 * u64::from(count);
+        // Bound memory independently of the size of an untrusted recording.
+        if used > len || count > 4096 {
+            return Err(invalid("invalid or oversized RF64 size table"));
+        }
+        let padded = len + len % 2;
+        let remaining = riff
+            .checked_sub(4 + 8 + padded)
+            .ok_or_else(|| invalid("invalid RF64 container size"))?;
+        for _ in 0..count {
+            let id = read(input)?;
+            let bytes = u64::from_le_bytes(read(input)?);
+            sizes.extra.entry(id).or_default().push_back(bytes);
+        }
+        skip(input, padded - used)?;
+        Ok((sizes, remaining))
+    }
+
+    fn length(&mut self, id: [u8; 4], size: u32) -> io::Result<u64> {
+        if id == *b"ds64" {
+            return Err(invalid("duplicate RF64 ds64 chunk"));
+        }
+        if size != u32::MAX {
+            if id == *b"data" && self.data != 0 && self.data != u64::from(size) {
+                return Err(invalid("inconsistent RF64 data sizes"));
+            }
+            return Ok(size.into());
+        }
+        if id == *b"data" {
+            return Ok(self.data);
+        }
+        self.extra
+            .get_mut(&id)
+            .and_then(|queue| queue.pop_front())
+            .ok_or_else(|| invalid("missing RF64 chunk size"))
+    }
+}
+
+/// Accept RIFF/WAVE or RF64 with a leading ds64 chunk and up to 4096
+/// extra size entries. All lengths are in bytes and use 64-bit arithmetic.
 /// Read through the first data chunk header and return the input rate,
 /// channel layout, format and payload length in bytes. The next byte is PCM.
 /// Use [Reader] to decode the samples and enforce the data boundary.
@@ -72,23 +137,38 @@ fn skip(input: &mut impl Read, len: u64) -> io::Result<()> {
 /// Returns an I/O error for truncated, malformed or unsupported headers.
 pub fn header(input: &mut impl Read) -> io::Result<(u32, Channels, Format, u64)> {
     let riff = read::<12>(input)?;
-    if &riff[..4] != b"RIFF" || &riff[8..] != b"WAVE" {
-        return Err(invalid("expected a RIFF/WAVE file"));
+    if &riff[8..] != b"WAVE" {
+        return Err(invalid("expected a WAVE file"));
     }
     let size = u32::from_le_bytes(riff[4..8].try_into().unwrap());
-    let mut remaining = u64::from(size).saturating_sub(4);
+    let (mut sizes, mut remaining) = match &riff[..4] {
+        b"RIFF" => (None, u64::from(size).saturating_sub(4)),
+        b"RF64" if size == u32::MAX => {
+            let (sizes, remaining) = Sizes::read(input)?;
+            (Some(sizes), remaining)
+        }
+        _ => return Err(invalid("expected a RIFF or RF64 WAVE header")),
+    };
     let mut format = None;
     while remaining >= 8 {
         let id = read::<4>(input)?;
-        let len = u64::from(u32::from_le_bytes(read(input)?));
-        // Some writers omit the last pad byte for odd-sized mono 24-bit data.
-        let padded = if id == *b"data" && remaining == len + 8 {
-            len
-        } else {
-            len + len % 2
+        let size = u32::from_le_bytes(read(input)?);
+        let len = match &mut sizes {
+            Some(table) => table.length(id, size)?,
+            None => u64::from(size),
         };
+        remaining -= 8;
+        // Some writers omit the last pad byte for odd-sized mono 24-bit data.
+        let pad = if id == *b"data" && remaining == len {
+            0
+        } else {
+            len % 2
+        };
+        let padded = len
+            .checked_add(pad)
+            .ok_or_else(|| invalid("WAV chunk size overflow"))?;
         remaining = remaining
-            .checked_sub(8 + padded)
+            .checked_sub(padded)
             .ok_or_else(|| invalid("invalid WAV chunk size"))?;
         match &id {
             b"fmt " => {
@@ -141,8 +221,12 @@ pub fn header(input: &mut impl Read) -> io::Result<(u32, Channels, Format, u64)>
             b"data" => {
                 let (rate, channels, layout) =
                     format.ok_or_else(|| invalid("missing WAV format before audio data"))?;
-                if len == 0 || !len.is_multiple_of((layout.bytes() * channels.count()) as u64) {
+                let stride = (layout.bytes() * channels.count()) as u64;
+                if len == 0 || !len.is_multiple_of(stride) {
                     return Err(invalid("empty or incomplete WAV audio data"));
+                }
+                if sizes.is_some_and(|s| s.samples != 0 && s.samples != len / stride) {
+                    return Err(invalid("inconsistent RF64 sample count"));
                 }
                 return Ok((rate, channels, layout, len));
             }
@@ -182,7 +266,7 @@ pub struct Reader<R> {
 }
 
 impl<R: Read> Reader<R> {
-    /// Parse the RIFF header. Pass a buffered reader for files or sockets.
+    /// Parse the RIFF or RF64 header. Pass a buffered reader for files or sockets.
     ///
     /// # Errors
     /// See [header]. The data payload is checked as it is read.
@@ -241,7 +325,7 @@ impl<R: Read> Reader<R> {
         let stride = channels * width;
         let frames = (out.len() / channels)
             .min(bytes.len() / stride)
-            .min((self.remaining / stride as u64) as usize);
+            .min(usize::try_from(self.remaining / stride as u64).unwrap_or(usize::MAX));
         let block = &mut bytes[..frames * stride];
         self.input.read_exact(block)?;
         self.remaining -= block.len() as u64;
