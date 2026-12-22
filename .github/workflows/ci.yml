@@ -10,8 +10,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Use the same Apple Silicon image as the FLAME comparison.
-        os: [ubuntu-latest, xcode-27, windows-latest]
+        # Exercise both CPU architectures without depending on the Apple
+        # Silicon queue for Pages. FLAME and release builds still use Apple Silicon.
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
