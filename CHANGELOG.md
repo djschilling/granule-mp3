@@ -2,6 +2,8 @@
 
 ## 0.5.0
 
+Released on 2026-12-22 · [CLI and source downloads](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.0) · [crates.io](https://crates.io/crates/granule-mp3/0.5.0) · [npm](https://www.npmjs.com/package/granule-mp3/v/0.5.0) · [Rust API](https://docs.rs/granule-mp3/0.5.0/granule_mp3/)
+
 Granule 0.5.0 adds live PCM streaming, local microphone recording and tools for publishing podcasts. The existing Rust encoder methods and CLI options remain available. On the same build target, the tested MP3 audio frames match 0.4.2 byte for byte.
 
 ### Recording and streaming

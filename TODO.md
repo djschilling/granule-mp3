@@ -1,6 +1,6 @@
 # Granule roadmap
 
-## 0.5.0 · Performance, streaming and podcast workflows
+## [0.5.0](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.0) · Performance, streaming and podcast workflows
 
 Keep the native encoder in Rust with no external crates or C dependencies. Preserve the 48-frame lookahead and compare MP3 bytes against 0.4.2 on the same platform. Optional metadata may change the file header. The audio frames must stay identical.
 
@@ -47,8 +47,8 @@ Explore peak RSS below 8 MiB serial and 9 MiB parallel on the same corpus if thr
 ### 6. Verify before release
 
 - [x] Record [isolated optimization measurements and the release comparison](benchmarks/v0.5.0/README.md) against 0.4.2 and the [pinned FLAME revision](reference/REVISION). Keep whole-process measurements separate from in-memory timings.
-- [ ] Check serial and parallel byte identity, all CBR profiles, chunk boundaries, high-rate PCM, gapless trim and independent decoding. Repeat on ARM64, x86-64 and WebAssembly where supported.
-- [ ] Run the Rust, CLI, browser and npm suites, including installation from packaged artifacts. Update the changelog and usage examples.
+- [x] Check serial and parallel byte identity, all CBR profiles, chunk boundaries, high-rate PCM, gapless trim and independent decoding. Repeat on ARM64, x86-64 and WebAssembly where supported.
+- [x] Run the Rust, CLI, browser and npm suites, including installation from packaged artifacts. Update the changelog and usage examples.
 
 ## Later exploration
 
