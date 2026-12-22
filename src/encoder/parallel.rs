@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-18. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
 //! Two workers build candidate tables and sample whichever costs are
 //! already known. The ordered solver owns calibration and reservoir state.
 use super::*;
@@ -243,6 +243,32 @@ impl ParallelEncoder {
         Ok(())
     }
 
+    /// Stream MP3 bytes to a destination. Call [EncoderWriter::finish] to
+    /// drain pending audio, flush the destination and get it back.
+    pub fn into_writer<W: std::io::Write>(self, output: W) -> EncoderWriter<W> {
+        EncoderWriter::parallel(self.config, self, output)
+    }
+
+    /// Maximum bytes appended by the next successful push of this many
+    /// input samples **per channel**. Recompute before each call. Excludes
+    /// bytes already in the output vector and any later call to finish.
+    pub fn max_push_bytes(&self, samples_per_channel: usize) -> usize {
+        // At most one frame leaves the queue per analysis frame. Input
+        // rates never upsample, even at a fractional filter boundary.
+        if samples_per_channel == 0 {
+            return 0;
+        }
+        self.writer
+            .max_output_bytes(samples_per_channel.div_ceil(SAMPLES_PER_FRAME))
+    }
+
+    /// Maximum bytes appended if [Self::finish] is called now. Includes
+    /// analysis delay, queued frames and the bit reservoir.
+    pub fn max_finish_bytes(&self) -> usize {
+        self.writer
+            .max_output_bytes(self.outstanding + self.model.as_ref().unwrap().finish_frame_bound())
+    }
+
     /// Accept PCM and append complete frames to `out` as in [Encoder::push].
     /// May block when the worker queue fills.
     ///
@@ -273,18 +299,69 @@ impl ParallelEncoder {
         self.push_pcm(pcm, out)
     }
 
+    /// Encode separate left and right signed 16-bit channels.
+    ///
+    /// # Errors
+    /// Mono configuration or unequal lengths return [EncodeError::IncompletePair]
+    /// before consuming input. Other errors are as for [Self::push].
+    pub fn push_stereo(
+        &mut self,
+        left: &[i16],
+        right: &[i16],
+        out: &mut Vec<u8>,
+    ) -> Result<(), EncodeError> {
+        input::stereo(self.config, left, right, std::convert::identity, |pcm| {
+            self.push_validated(pcm, out)
+        })
+    }
+
+    /// Encode separate stereo channels of right-aligned signed 24-bit PCM.
+    ///
+    /// # Errors
+    /// Mono configuration or unequal lengths return [EncodeError::IncompletePair]
+    /// before consuming input. Other errors are as for [Self::push_i24].
+    pub fn push_stereo_i24(
+        &mut self,
+        left: &[i32],
+        right: &[i32],
+        out: &mut Vec<u8>,
+    ) -> Result<(), EncodeError> {
+        input::stereo(self.config, left, right, std::convert::identity, |pcm| {
+            self.push_validated(pcm, out)
+        })
+    }
+
+    /// Encode separate left and right normalized floating-point channels.
+    ///
+    /// # Errors
+    /// Mono configuration or unequal lengths return [EncodeError::IncompletePair]
+    /// before consuming input. Other errors are as for [Self::push_f32].
+    pub fn push_stereo_f32(
+        &mut self,
+        left: &[f32],
+        right: &[f32],
+        out: &mut Vec<u8>,
+    ) -> Result<(), EncodeError> {
+        input::stereo(self.config, left, right, std::convert::identity, |pcm| {
+            self.push_validated(pcm, out)
+        })
+    }
+
     fn push_pcm<T: crate::pcm::Sample>(
         &mut self,
         pcm: &[T],
         out: &mut Vec<u8>,
     ) -> Result<(), EncodeError> {
+        input::validate(self.config, pcm)?;
+        self.push_validated(pcm, out)
+    }
+
+    pub(super) fn push_validated<T: crate::pcm::Sample>(
+        &mut self,
+        pcm: &[T],
+        out: &mut Vec<u8>,
+    ) -> Result<(), EncodeError> {
         let n = self.config.channels().count();
-        if !pcm.len().is_multiple_of(n) {
-            return Err(EncodeError::IncompletePair);
-        }
-        if !pcm.iter().all(|s| s.valid()) {
-            return Err(EncodeError::InvalidSample);
-        }
         for chunk in pcm.chunks(SAMPLES_PER_FRAME * n) {
             for frame in self
                 .model

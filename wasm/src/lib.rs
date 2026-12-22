@@ -3,10 +3,7 @@
 //! advertised input buffer and copies each result before calling another export.
 #![cfg(target_arch = "wasm32")]
 
-#[path = "../../src/cli/wav.rs"]
-mod wav;
-
-use granule_mp3::{Channels, Config, Encoder, metadata::gapless_frame};
+use granule_mp3::{Channels, Config, Encoder, metadata::gapless_frame, wav};
 use std::cell::RefCell;
 use std::io::Cursor;
 use wav::Format;
@@ -21,13 +18,21 @@ struct Audio {
     bytes: u64,
 }
 
+struct Stream {
+    encoder: Encoder,
+    channels: Channels,
+    // A WAV fixes the format up front. Live PCM declares it per block.
+    wav_format: Option<Format>,
+    // Count sample times, independent of the width of each PCM block.
+    remaining: Option<u64>,
+}
+
 struct Session {
     input: Vec<u8>,
     output: Vec<u8>,
     pcm: Vec<f32>,
     audio: Option<Audio>,
-    encoder: Option<Encoder>,
-    remaining: u64,
+    stream: Option<Stream>,
 }
 
 thread_local! {
@@ -36,8 +41,7 @@ thread_local! {
         output: Vec::new(),
         pcm: Vec::new(),
         audio: None,
-        encoder: None,
-        remaining: 0,
+        stream: None,
     });
 }
 
@@ -51,7 +55,7 @@ fn run(action: impl FnOnce(&mut Session) -> Result<()>) -> i32 {
         match action(s) {
             Ok(()) => s.output.len() as i32,
             Err(error) => {
-                s.encoder = None;
+                s.stream = None;
                 s.output = error.to_string().into_bytes();
                 -(s.output.len() as i32)
             }
@@ -80,7 +84,7 @@ pub extern "C" fn granule_output() -> *const u8 {
 pub extern "C" fn granule_probe(size: usize) -> i32 {
     run(|s| {
         s.audio = None;
-        s.encoder = None;
+        s.stream = None;
         let mut reader = Cursor::new(s.input.get(..size).ok_or("Header too large")?);
         let (hz, channels, format, bytes) = wav::header(&mut reader)?;
         let config = Config::for_input(hz, channels, 96)?;
@@ -110,50 +114,125 @@ pub extern "C" fn granule_start(kbps: u32, gapless: bool) -> i32 {
         let audio = s.audio.ok_or("Read a WAV header first")?;
         let config = Config::for_input(audio.hz, audio.channels, kbps.try_into()?)?;
         let stride = audio.channels.count() * audio.format.bytes();
-        if gapless {
-            s.output = gapless_frame(config, audio.bytes / stride as u64)?;
-        }
-        s.remaining = audio.bytes;
-        s.encoder = Some(Encoder::new(config));
-        Ok(())
+        let frames = audio.bytes / stride as u64;
+        s.start(config, Some(audio.format), Some(frames), gapless)
     })
+}
+
+fn pcm_config(hz: u32, channels: u32, kbps: u32) -> Result<Config> {
+    let channels = match channels {
+        1 => Channels::Mono,
+        2 => Channels::Stereo,
+        _ => return Err("Expected one or two PCM channels".into()),
+    };
+    Ok(Config::for_input(hz, channels, kbps.try_into()?)?)
+}
+
+// A zero count means the recording length is unknown. The native encoder
+// maintains the lookahead, resampler and reservoir for the entire stream.
+#[unsafe(no_mangle)]
+pub extern "C" fn granule_start_pcm(
+    hz: u32,
+    channels: u32,
+    kbps: u32,
+    samples_per_channel: u64,
+    gapless: bool,
+) -> i32 {
+    run(|s| {
+        s.audio = None;
+        let config = pcm_config(hz, channels, kbps)?;
+        let frames = (samples_per_channel != 0).then_some(samples_per_channel);
+        s.start(config, None, frames, gapless)
+    })
+}
+
+impl Session {
+    fn start(
+        &mut self,
+        config: Config,
+        wav_format: Option<Format>,
+        remaining: Option<u64>,
+        gapless: bool,
+    ) -> Result<()> {
+        if gapless {
+            self.output = gapless_frame(
+                config,
+                remaining.ok_or("Gapless encoding requires a sample count")?,
+            )?;
+        }
+        self.stream = Some(Stream {
+            encoder: Encoder::new(config),
+            channels: config.channels(),
+            wav_format,
+            remaining,
+        });
+        Ok(())
+    }
+
+    fn push(&mut self, size: usize, pcm: Option<Format>) -> Result<()> {
+        let stream = self.stream.as_mut().ok_or("Start the encoder first")?;
+        let format = match (stream.wav_format, pcm) {
+            (Some(format), None) | (None, Some(format)) => format,
+            _ => return Err("Input does not match the active encoder".into()),
+        };
+        let stride = stream.channels.count() * format.bytes();
+        if !size.is_multiple_of(stride) {
+            return Err("Incomplete PCM sample or channel pair".into());
+        }
+        let block = self.input.get(..size).ok_or("Input block too large")?;
+        if let Some(left) = &mut stream.remaining {
+            *left = left
+                .checked_sub((size / stride) as u64)
+                .ok_or("Too many PCM samples")?;
+        }
+        self.pcm.clear();
+        self.pcm.extend(format.decode(block)?);
+        stream.encoder.push_f32(&self.pcm, &mut self.output)?;
+        Ok(())
+    }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn granule_push(size: usize) -> i32 {
+    run(|s| s.push(size, None))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn granule_push_pcm(size: usize, width: u32) -> i32 {
     run(|s| {
-        let audio = s.audio.ok_or("Read a WAV header first")?;
-        let encoder = s.encoder.as_mut().ok_or("Start the encoder first")?;
-        let width = audio.format.bytes();
-        if size as u64 > s.remaining || !size.is_multiple_of(audio.channels.count() * width) {
-            return Err("Invalid WAV block length".into());
-        }
-        let block = s.input.get(..size).ok_or("Input block too large")?;
-        // Normalization by powers of two preserves every 16- and 24-bit value.
-        s.pcm.clear();
-        s.pcm
-            .extend(block.chunks_exact(width).map(|b| match audio.format {
-                Format::S16 => f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.,
-                Format::S24 | Format::S24In32 => {
-                    let v = &b[width - 3..];
-                    (i32::from_le_bytes([0, v[0], v[1], v[2]]) >> 8) as f32 / 8388608.
-                }
-                Format::F32 => f32::from_le_bytes([b[0], b[1], b[2], b[3]]),
-            }));
-        encoder.push_f32(&s.pcm, &mut s.output)?;
-        s.remaining -= size as u64;
-        Ok(())
+        let format = match width {
+            2 => Format::S16,
+            4 => Format::F32,
+            _ => return Err("Expected signed 16-bit or float32 PCM".into()),
+        };
+        s.push(size, Some(format))
     })
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn granule_finish() -> i32 {
     run(|s| {
-        let encoder = s.encoder.take().ok_or("Start the encoder first")?;
-        if s.remaining != 0 {
-            return Err("Truncated WAV data".into());
+        let stream = s.stream.take().ok_or("Start the encoder first")?;
+        if stream.remaining.is_some_and(|n| n != 0) {
+            return Err(if stream.wav_format.is_some() {
+                "Truncated WAV data"
+            } else {
+                "Incomplete PCM recording"
+            }
+            .into());
         }
-        encoder.finish(&mut s.output)?;
+        stream.encoder.finish(&mut s.output)?;
+        Ok(())
+    })
+}
+
+// Live capture knows its length only after the final worklet block.
+// The recorder prepends this single frame to the compressed chunks.
+#[unsafe(no_mangle)]
+pub extern "C" fn granule_info_frame(hz: u32, channels: u32, kbps: u32, samples: u64) -> i32 {
+    run(|s| {
+        let config = pcm_config(hz, channels, kbps)?;
+        s.output = gapless_frame(config, samples)?;
         Ok(())
     })
 }

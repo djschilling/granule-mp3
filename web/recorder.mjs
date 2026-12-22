@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: LGPL-2.0-or-later
+// One user-initiated session. A pending permission prompt can outlive
+// cancellation, so stop even a stream that arrives after disposal.
+export function record({ kbps, gapless }, notify) {
+  let context, worker, stream, source, node, timeout;
+  let closed = false;
+  let stopping = false;
+
+  function releaseMic() {
+    source?.disconnect();
+    for (const track of stream?.getTracks() ?? []) track.stop();
+  }
+
+  function cancel() {
+    if (closed) return;
+    closed = true;
+    clearTimeout(timeout);
+    releaseMic();
+    node?.disconnect();
+    worker?.terminate();
+    if (context && context.state !== 'closed') context.close().catch(() => {});
+  }
+
+  function fail(message) {
+    if (closed) return;
+    cancel();
+    notify({ type: 'error', message });
+  }
+
+  function watchInput() {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => fail('No microphone data received. Check the input device.'), 8000);
+  }
+
+  function stop() {
+    if (closed || stopping || !node) return;
+    stopping = true;
+    releaseMic();
+    notify({ type: 'stopping' });
+    worker.postMessage({ type: 'stop' });
+    clearTimeout(timeout);
+    timeout = setTimeout(() => fail('Could not finish the recording. Please try again.'), 15000);
+  }
+
+  async function start() {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Microphone access requires HTTPS or localhost and a supported browser.');
+    }
+    if (!window.AudioContext || !window.AudioWorkletNode || !window.Worker || !window.WebAssembly) {
+      throw new Error('Microphone recording requires AudioWorklet, WebAssembly and worker support.');
+    }
+    context = new AudioContext({ sampleRate: 48000 });
+    const sampleRate = context.sampleRate;
+    worker = new Worker('./record-worker.mjs', { type: 'module' });
+    const encoderReady = new Promise(resolve => {
+      worker.onerror = () => fail('Could not start the recording worker.');
+      worker.onmessage = ({ data }) => {
+        if (closed) return;
+        if (data.type === 'ready') return resolve();
+        if (data.type === 'error') return fail(data.message);
+        if (data.type === 'level') {
+          if (stopping) return;
+          watchInput();
+        }
+        if (data.type === 'done') cancel();
+        notify(data);
+      };
+      worker.postMessage({ type: 'init', options: { sampleRate, kbps, gapless } });
+    });
+    const mic = navigator.mediaDevices.getUserMedia({ audio: {
+      channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+    } }).then(input => {
+      stream = input;
+      if (closed) releaseMic();
+      else timeout = setTimeout(() => fail('Could not start the recorder. Please try again.'), 15000);
+    });
+    await Promise.all([mic, context.resume(), context.audioWorklet.addModule('./capture-worklet.mjs'), encoderReady]);
+    if (closed) return;
+    const track = stream.getAudioTracks()[0];
+    if (!track || track.readyState !== 'live') throw new Error('Microphone unavailable.');
+    source = context.createMediaStreamSource(stream);
+    node = new AudioWorkletNode(context, 'granule-capture', {
+      channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1],
+    });
+    node.onprocessorerror = () => fail('Microphone processing failed. Please try again.');
+    track.onended = stop;
+    const port = node.port;
+    worker.postMessage({ type: 'connect', port }, [port]);
+    source.connect(node).connect(context.destination);
+    watchInput();
+    notify({ type: 'started', sampleRate });
+  }
+
+  start().catch(error => {
+    const reason = {
+      NotAllowedError: 'Microphone access was denied. Allow it in your browser settings to record.',
+      NotFoundError: 'No microphone found. Connect a microphone and try again.',
+      NotReadableError: 'Cannot access the microphone. Check whether another app is using it.',
+    };
+    fail(reason[error.name] ?? error.message);
+  });
+  return { stop, cancel };
+}

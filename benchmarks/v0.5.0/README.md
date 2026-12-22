@@ -283,7 +283,7 @@ out="$PWD/target/comparison-050"
 mkdir -p "$out/base"
 git archive v0.4.2 | tar -x -C "$out/base"
 # Use the same input-rate-aware example in every Rust build.
-cp examples/native.rs "$out/base/examples/native.rs"
+git show bba28c4:examples/native.rs > "$out/base/examples/native.rs"
 (cd "$out/base" && cargo build --locked --release --example native)
 cp "$out/base/target/release/examples/native" "$out/v042"
 ./scripts/setup-reference.sh

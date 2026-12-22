@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
 import { compare, closeComparison } from './compare.mjs';
 import { clock, size } from './format.mjs';
+import { record } from './recorder.mjs';
 import { sample } from './sample.mjs';
 
 const $ = id => document.getElementById(id);
@@ -54,6 +55,10 @@ function drawWaves() {
 
 let worker, file, wavInfo, seconds, levels, source, output;
 let busy = false;
+let microphone = false;
+let session;
+let micRate;
+const recentPeaks = new Float32Array(64);
 
 function drawSignal() {
   if (!levels) return;
@@ -77,7 +82,9 @@ function playback() {
 function updateTime() {
   if (!levels) return;
   const position = Math.min(audio.currentTime, seconds);
-  $('time').textContent = clock(position) + ' / ' + clock(seconds);
+  $('time').textContent = seconds < 10
+    ? position.toFixed(2) + ' / ' + seconds.toFixed(2) + ' s'
+    : clock(position) + ' / ' + clock(seconds);
   $('seek').value = Math.round(position / seconds * 1000);
   $('seek').setAttribute('aria-valuetext', $('time').textContent);
   drawSignal();
@@ -130,6 +137,8 @@ function encoding(active) {
   $('progress').hidden = !active;
 }
 function reset() {
+  session?.cancel();
+  session = null;
   closeComparison();
   worker?.terminate();
   worker = null;
@@ -140,10 +149,10 @@ function reset() {
   file = levels = source = null;
   clearResult();
   encoding(false);
-  for (const option of $('bitrate').options) option.disabled = false;
   $('recording').hidden = true;
   $('drop').hidden = false;
   $('status').textContent = $('error').textContent = '';
+  setSource(microphone);
   drawWaves();
 }
 function fail(message) {
@@ -182,6 +191,8 @@ function done({ mp3, elapsed }) {
   $('download').focus({ preventScroll: true });
 }
 function load(input) {
+  if (session) return;
+  microphone = false;
   reset();
   file = input;
   $('drop').hidden = true;
@@ -207,8 +218,8 @@ function load(input) {
   };
   task.postMessage({ file });
 }
-$('bitrate').onchange = $('gapless').onchange = clearResult;
-$('remove').onclick = () => { reset(); $('browse').focus(); };
+$('bitrate').onchange = $('gapless').onchange = () => { if (!microphone) clearResult(); };
+$('remove').onclick = () => { reset(); $(microphone ? 'record' : 'browse').focus(); };
 $('encode').onclick = () => {
   if (busy) return load(file);
   encoding(true);
@@ -228,7 +239,7 @@ $('file').onchange = event => {
 $('sample').onclick = () => load(sample());
 document.ondragover = event => {
   event.preventDefault();
-  $('panel').classList.add('over');
+  if (!session) $('panel').classList.add('over');
 };
 document.ondragleave = event => {
   if (!event.relatedTarget) $('panel').classList.remove('over');
@@ -236,7 +247,116 @@ document.ondragleave = event => {
 document.ondrop = event => {
   event.preventDefault();
   $('panel').classList.remove('over');
+  if (session) return;
   const files = event.dataTransfer.files;
   if (files.length === 1) load(files[0]);
   else $('error').textContent = 'Drop one WAV file at a time.';
 };
+
+function setSource(mic) {
+  microphone = mic;
+  $('error').textContent = '';
+  $('input-title').textContent = mic ? 'Mic' : 'WAV';
+  $('wav-mode').setAttribute('aria-pressed', !mic);
+  $('mic-mode').setAttribute('aria-pressed', mic);
+  $('file-prompt').hidden = mic;
+  $('mic-prompt').hidden = !mic;
+  $('input-mode').hidden = false;
+  $('encode').hidden = mic;
+  $('record').hidden = !mic;
+  $('record').disabled = false;
+  $('record').classList.remove('stop');
+  $('record').querySelector('span').textContent = 'Start recording';
+  $('discard').hidden = $('meter').hidden = true;
+  $('mic-hint').hidden = false;
+  $('mic-title').textContent = 'Record your voice';
+  $('mic-details').textContent = 'Mono · 48 kHz · MP3';
+  $('mic-prompt').classList.remove('live');
+  $('playback-mode').hidden = mic;
+  for (const option of $('bitrate').options) option.disabled = mic && option.value > 160;
+  if ($('bitrate').selectedOptions[0].disabled) $('bitrate').value = '160';
+}
+
+function drawMeter(peak) {
+  recentPeaks.copyWithin(0, 1);
+  recentPeaks[recentPeaks.length - 1] = Math.sqrt(peak);
+  const { ctx, width, height } = canvas('meter');
+  const step = width / recentPeaks.length;
+  for (let i = 0; i < recentPeaks.length; i++) {
+    const h = Math.max(3, height * recentPeaks[i]);
+    ctx.fillStyle = recentPeaks[i] ? '#e44019' : '#d8d6ce';
+    ctx.fillRect(i * step, (height - h) / 2, step - 1.5, h);
+  }
+}
+
+function recorded(data) {
+  session = null;
+  seconds = data.samples / micRate;
+  levels = data.levels;
+  const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '-');
+  const name = 'Granule-' + stamp + '.mp3';
+  $('name').textContent = name;
+  $('details').textContent = 'Mono · ' + micRate / 1000 + ' kHz · ' + $('bitrate').value + ' kbps';
+  $('drop').hidden = $('record').hidden = true;
+  $('recording').hidden = $('player').hidden = $('result').hidden = false;
+  $('sizes').textContent = size(data.mp3.size);
+  $('speed').textContent = 'Recording complete';
+  output = URL.createObjectURL(data.mp3);
+  $('download').href = output;
+  $('download').download = name;
+  $('download').hidden = false;
+  $('status').textContent = 'Recording complete. Play or download your MP3.';
+  switchTo(true);
+  updateTime();
+  $('download').focus({ preventScroll: true });
+}
+
+function recordingEvent(data) {
+  if (data.type === 'error') {
+    fail(data.message);
+    $('record').focus();
+  } else if (data.type === 'started') {
+    micRate = data.sampleRate;
+    $('mic-prompt').classList.add('live');
+    $('mic-title').textContent = '0:00';
+    $('status').textContent = 'Recording';
+    $('mic-details').textContent = 'Recording · Mono · ' + $('bitrate').value + ' kbps';
+    $('meter').hidden = false;
+    recentPeaks.fill(0);
+    drawMeter(0);
+    $('record').classList.add('stop');
+    $('record').querySelector('span').textContent = 'Stop & export';
+  } else if (data.type === 'level') {
+    $('record').disabled = false;
+    const time = clock(data.samples / micRate);
+    if ($('mic-title').textContent !== time) $('mic-title').textContent = time;
+    drawMeter(data.peak);
+  } else if (data.type === 'stopping') {
+    $('record').disabled = true;
+    $('mic-prompt').classList.remove('live');
+    $('mic-details').textContent = $('status').textContent = 'Finishing MP3…';
+  } else if (data.type === 'done') {
+    recorded(data);
+  }
+}
+
+$('mic-mode').onclick = () => setSource(true);
+$('wav-mode').onclick = () => setSource(false);
+$('record').onclick = () => {
+  if (session) return session.stop();
+  $('error').textContent = '';
+  $('input-mode').hidden = $('mic-hint').hidden = true;
+  $('discard').hidden = false;
+  $('bitrate').disabled = $('gapless').disabled = $('record').disabled = true;
+  $('mic-title').textContent = 'Starting microphone…';
+  $('mic-details').textContent = $('status').textContent = 'Waiting for microphone access';
+  session = record({ kbps: Number($('bitrate').value), gapless: $('gapless').checked }, recordingEvent);
+};
+$('discard').onclick = () => {
+  reset();
+  $('status').textContent = 'Recording discarded';
+  $('record').focus();
+};
+window.addEventListener('pagehide', () => {
+  if (session) reset();
+});

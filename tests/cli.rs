@@ -255,8 +255,7 @@ fn high_rate_wav_and_raw_pipes_match_streaming_library() {
     }
 }
 
-#[path = "../src/cli/wav.rs"]
-mod wav_reader;
+use granule_mp3::wav as wav_reader;
 
 #[test]
 fn wav_header_handles_short_reads_truncation_and_mutated_chunk_sizes() {
@@ -469,4 +468,32 @@ fn reporting_and_tags_preserve_the_audio_frames_and_stdout() {
     let filled = fs::read(&path).unwrap();
     fs::remove_file(path).unwrap();
     assert!(filled == tagged.stdout);
+}
+
+#[test]
+fn public_reader_respects_pairs_data_boundary_and_truncation() {
+    use std::io::ErrorKind;
+    let bytes = wav(&[0, 128, 0, 64, 0, 0, 0, 32]);
+    let mut input = bytes.as_slice();
+    let mut reader = wav_reader::Reader::new(&mut input).unwrap();
+    assert_eq!(reader.channels(), Channels::Stereo);
+    assert_eq!(reader.format(), wav_reader::Format::S16);
+    assert_eq!(reader.sample_rate(), 44100);
+    assert_eq!(reader.samples_per_channel(), 2);
+    let mut out = [42.; 3];
+    assert_eq!(
+        reader.read_samples(&mut out[..1]).unwrap_err().kind(),
+        ErrorKind::InvalidInput
+    );
+    assert_eq!(reader.read_samples(&mut out).unwrap(), 2);
+    assert_eq!(out, [-1., 0.5, 42.]);
+    assert_eq!(reader.read_samples(&mut out).unwrap(), 2);
+    assert_eq!(out, [0., 0.25, 42.]);
+    assert_eq!(reader.read_samples(&mut out).unwrap(), 0);
+    assert!(input.starts_with(b"LIST"));
+    let mut truncated = wav_reader::Reader::new(&bytes[..bytes.len() - 13]).unwrap();
+    assert_eq!(
+        truncated.read_samples(&mut [0.; 4]).unwrap_err().kind(),
+        ErrorKind::UnexpectedEof
+    );
 }

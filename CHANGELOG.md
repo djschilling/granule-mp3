@@ -12,8 +12,12 @@
 - Accumulate distortion and energy penalties during final coefficient reconstruction and simplify the bounds of the exhaustive Huffman region search.
 - Avoid repeated price searches on frames with no active bands. Parallel workers can forward their zero costs without waiting for a price.
 - Process eight fractional-rate resampling windows together, preserving the original tap order.
+- Add single-call encoding for 16-bit, 24-bit and float PCM, separate stereo channels and a streaming adapter for `std::io::Write`.
+- Expose a streaming WAV reader and output size bounds for both encoders, including the final lookahead and reservoir drain.
+- Add incremental PCM input and MP3 output in JavaScript and WebAssembly via `createEncoder`, with optional gapless metadata for known-length recordings.
+- Record from the microphone in the browser demo, preview the MP3 and download it. Capture and encoding run locally.
 
-The encoder API and CLI options are unchanged. The streaming examples now accept input rates above 48 kHz for comparisons with FLAME.
+The existing encoder methods and CLI options remain available. The streaming examples now accept input rates above 48 kHz for comparisons with FLAME.
 
 ## 0.4.2
 

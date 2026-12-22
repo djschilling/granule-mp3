@@ -4,6 +4,18 @@
 
 The live demo tracks tested builds of `main` and may include features beyond the latest CLI and library release.
 
+## Record from the microphone
+
+Use the [local build](#run-locally) or an HTTPS deployment in a browser with Web Audio, AudioWorklet, module workers and WebAssembly.
+
+1. Select **Microphone**. Choose a mono bitrate from 32 to 160 kbit/s and leave **Gapless** on for precise trimming in compatible players.
+2. Select **Start recording** and allow microphone access. Watch the timer and input level. The demo keeps the speakers silent during capture.
+3. Select **Stop & export** to release the microphone and finish the MP3. Play the result and choose **Download MP3** before removing it or closing the tab. **Cancel** discards the recording, even while permission is pending.
+
+Web Audio provides 48 kHz mono samples. The [capture worklet](https://github.com/djschilling/granule-mp3/blob/main/web/capture-worklet.mjs) sends them directly to the [encoder worker](https://github.com/djschilling/granule-mp3/blob/main/web/record-worker.mjs) in blocks of 2,048 samples. On stop, it also sends the final partial block. The worker uses the exact sample count to add optional gapless metadata. If encoding falls behind and the queue fills, recording stops with an error.
+
+Audio stays on your device. The tab keeps compressed MP3 data and a small waveform overview for preview and download. Only WAV inputs support original playback, bitrate comparisons and blind tests.
+
 ## Compare bitrates and take a blind test
 
 Move the playback slider to a passage you want to hear, then select **Compare bitrates**. The demo encodes a loop of up to 20 seconds at 64, 80, 96 and 128 kbit/s. If you selected another bitrate in the main panel, it joins the comparison. Each button shows the size of that excerpt. Click a version to play it, then switch versions without losing your place. Close the dialog to return to the full recording. Comparisons always use gapless MP3s and leave the export settings and any existing download alone.
@@ -56,6 +68,33 @@ export async function encodeTo(file, writable, signal) {
 
 Pass a File or Blob and a writer that accepts Uint8Array blocks. The caller owns the writer and closes it on success or discards partial data on error. Use `encodeWav(file, options)` for a complete Blob. The [package guide](https://github.com/djschilling/granule-mp3/blob/main/npm/README.md) includes a Node.js file pipeline and options for bundlers.
 
+## Streaming PCM in 0.5.0 (unreleased)
+
+The development package accepts audio as it arrives, without a WAV header or a known duration. Build and install the local archive as described below. Keep one encoder per recording.
+
+```js
+import { createEncoder } from 'granule-mp3';
+
+export async function streamAudio(blocks, writable, signal) {
+  const encoder = await createEncoder({ sampleRate: 48000, channels: 2, kbps: 96, signal });
+  try {
+    for await (const block of blocks) {
+      const bytes = encoder.push(block);
+      if (bytes.length) await writable.write(bytes);
+    }
+    await writable.write(encoder.finish());
+  } finally {
+    encoder.cancel();
+  }
+}
+```
+
+Pass a sequence of interleaved `Int16Array` or `Float32Array` blocks, or Web Audio `AudioBuffer` objects. For stereo, each block must contain complete left/right pairs. Use the original sample rate and channel count for the entire recording. Invalid blocks are rejected before any of their samples are processed.
+
+`push()` and `finish()` return independent byte arrays synchronously. For continuous capture, send PCM to a worker and keep encoding off the audio rendering thread. The 48-frame lookahead alone spans about 1.15 seconds at 48 kHz. A short recording can produce its entire MP3 in `finish()`. Always write that final block. The caller closes the destination on success and discards partial output on failure or cancellation.
+
+By default the stream contains only audio frames, equivalent to `encodeWav(file, { gapless: false })` for the same samples, bitrate and WASM build. To request gapless metadata when the duration is known, pass `gapless: true` and the exact `samplesPerChannel` before resampling. The length is checked even if gapless metadata is disabled.
+
 ## Build the npm package
 
 With the Rust target above, Node.js 22+ and npm installed, run the following in the repository.
@@ -85,6 +124,8 @@ export async function toMp3(file) {
 ```
 
 `openWav` accepts a File or Blob. It returns `info` (input and output rates, channel count, format, byte offset, data size and stride), `duration` in seconds and `encode`. The standalone module takes the compiled module first. The npm wrapper loads it automatically. Each encode returns an MP3 Blob. For streaming output, iterate over `recording.encodeChunks(options)`. An optional `onProgress` callback receives fractions from 0 to 1. Await completion before reusing a recording. Terminating the worker cancels encoding. Reuse the compiled module across files, with a fresh instance per recording.
+
+For live input, import `createEncoder` from the same standalone module. Call `createEncoder(module, { sampleRate: 48000, channels: 2 })` synchronously with a compiled module. Its `push`, `finish` and `cancel` methods work like those in the npm example above.
 
 ## Verify the build
 

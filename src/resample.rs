@@ -6,7 +6,7 @@ use std::f64::consts::PI;
 
 // Integer ratios use 33 taps centered on an input sample. Other ratios
 // use 32 taps with a phase between the two middle samples.
-const HALF: usize = 16;
+pub(crate) const HALF: usize = 16;
 const MAX_PHASES: u32 = 320;
 
 pub(crate) struct Downsampler {

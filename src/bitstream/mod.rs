@@ -94,6 +94,12 @@ impl Writer {
         self
     }
 
+    // A later payload can complete every open slot, including its header.
+    // Charge a full padded frame for each slot and each new frame.
+    pub(crate) fn max_output_bytes(&self, frames: usize) -> usize {
+        (self.slots.len() + frames) * (self.config.frame_bytes() + 1)
+    }
+
     /// Inspect the reservoir before planning the next frame.
     #[cfg(any(test, feature = "unstable-internals"))]
     pub fn reservoir(&self) -> &Reservoir {

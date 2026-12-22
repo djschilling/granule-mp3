@@ -131,6 +131,67 @@ Each frame represents 1,152 samples per channel at the MP3 rate. The 48-frame lo
 
 Use `granule_mp3::inspect(config, &mp3)` on a complete tag-free recording to check boundaries, headers and reservoir offsets. For an audio check, decode with an independent tool such as FFmpeg or mpg123.
 
+### Rust API additions in 0.5.0 (unreleased)
+
+These examples use the development checkout. To try them before release, point your Cargo dependency at the local checkout with `granule-mp3 = { path = "../granule-mp3" }` and adjust the path as needed.
+
+For a complete recording in memory, use `encode` for signed 16-bit PCM, `encode_i24` for right-aligned signed 24-bit values in `i32`, or `encode_f32` for normalized floats. These helpers use the serial encoder and return a tag-free MP3.
+
+```rust
+use granule_mp3::{Channels, Config, encode};
+
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let config = Config::new(48_000, Channels::Mono, 64)?;
+let pcm = vec![0i16; 48_000];
+let mp3 = encode(&pcm, config)?;
+# assert!(!mp3.is_empty());
+# Ok(())
+# }
+```
+
+For longer recordings, call `into_writer` on either encoder. The adapter buffers a bounded batch of MP3 frames and handles short writes. Use the existing interleaved methods or provide equal-length left and right slices with `push_stereo`, `push_stereo_i24` or `push_stereo_f32`. Separate channels require a stereo configuration. All three methods also work on the original encoders with an extra output vector argument.
+
+```rust
+use granule_mp3::{Channels, Config, Encoder};
+use std::io::Write;
+
+fn record_stereo<W: Write>(blocks: impl Iterator<Item = (Vec<f32>, Vec<f32>)>, out: W)
+    -> Result<W, Box<dyn std::error::Error>>
+{
+    let config = Config::new(48_000, Channels::Stereo, 96)?;
+    let mut writer = Encoder::parallel(config)?.into_writer(out);
+    for (left, right) in blocks {
+        writer.push_stereo_f32(&left, &right)?;
+    }
+    Ok(writer.finish()?)
+}
+```
+
+Always check the result of `finish()`. It drains pending audio, flushes the destination and returns it. Dropping the adapter skips finalization. Invalid PCM is rejected before the block is consumed. Encoding failures are wrapped in `io::Error` and destination errors pass through. Discard the stream after either failure, even if the destination accepted only a few bytes.
+
+For WAV input, start with `wav::Reader::new(input)?` on any `Read` source. Use `Config::for_input(reader.sample_rate(), reader.channels(), kbps)?` and pass each block returned by `read_samples` to `push_f32`. The reader returns the total number of interleaved values written. Zero marks the end of the data chunk. See the [WAV example](../examples/encode_wav.rs).
+
+#### Reserving output space
+
+A single call can release older frames held by the bit reservoir. The final call also drains the 48-frame lookahead, pending worker jobs and the analysis delay. For example, finishing five seconds of 44.1 kHz stereo at 320 kbit/s can emit over 50 KiB. Query each bound immediately before the corresponding call. Both bounds count **additional bytes** of tag-free audio. Pass the input sample count **per channel** before resampling.
+
+```rust
+use granule_mp3::{Channels, Config, Encoder};
+
+fn encode_blocks(blocks: &[Vec<i16>]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let config = Config::new(44_100, Channels::Stereo, 320)?;
+    let mut encoder = Encoder::parallel(config)?;
+    let mut out = Vec::new();
+    for block in blocks {
+        out.try_reserve(encoder.max_push_bytes(block.len() / 2))?;
+        encoder.push(block, &mut out)?;
+    }
+    out.try_reserve(encoder.max_finish_bytes())?;
+    encoder.finish(&mut out)?;
+    Ok(out)
+}
+```
+
 ## Run the examples from source
 
 Extract `granule-0.4.2-source.tar.gz` from [the 0.4.2 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.2). Run these commands from the directory containing `Cargo.toml` with your own input files. The streaming example expects 48 kHz mono PCM in signed 16-bit little-endian format.

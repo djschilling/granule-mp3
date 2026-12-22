@@ -29,3 +29,38 @@ export interface Recording {
 
 export function openWav(file: Blob, module?: WebAssembly.Module): Promise<Recording>;
 export function encodeWav(file: Blob, options?: EncodeOptions): Promise<Blob>;
+
+/** Web Audio AudioBuffer shape, also usable without browser globals. */
+export interface PcmAudioBuffer {
+  readonly sampleRate: number;
+  readonly numberOfChannels: number;
+  readonly length: number;
+  getChannelData(channel: number): Float32Array;
+}
+
+export type PcmBlock = Int16Array | Float32Array | PcmAudioBuffer;
+
+export interface PcmOptions {
+  /** Input rate per channel in Hz. Must be an integer of at least 44100. */
+  sampleRate: number;
+  channels: 1 | 2;
+  /** Total CBR bitrate in kbit/s. Defaults to 96. */
+  kbps?: number;
+  /** Exact input length per channel before resampling. Omit for live audio. */
+  samplesPerChannel?: number;
+  /** Include an Info frame. Defaults to false. Requires samplesPerChannel. */
+  gapless?: boolean;
+  signal?: AbortSignal;
+}
+
+export interface PcmEncoder {
+  /** Submit interleaved samples or an AudioBuffer. The owned result may be empty. */
+  push(input: PcmBlock): Uint8Array<ArrayBuffer>;
+  /** Return all delayed frames and close the encoder. Call exactly once. */
+  finish(): Uint8Array<ArrayBuffer>;
+  /** Drop pending audio and close the encoder. Safe to repeat. */
+  cancel(): void;
+}
+
+/** Start a recording without a WAV header or a known duration. */
+export function createEncoder(options: PcmOptions, module?: WebAssembly.Module): Promise<PcmEncoder>;

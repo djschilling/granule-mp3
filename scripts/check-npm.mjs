@@ -29,7 +29,7 @@ try {
   writeFileSync(join(dir, 'test.mjs'), `
     import assert from 'node:assert/strict';
     import { openAsBlob, readFileSync } from 'node:fs';
-    import { encodeWav, openWav } from 'granule-mp3';
+    import { createEncoder, encodeWav, openWav } from 'granule-mp3';
     const file = await openAsBlob('./input.wav');
     const expected = readFileSync('expected.mp3');
     const match = async blob => assert(expected.equals(Buffer.from(await blob.arrayBuffer())));
@@ -40,6 +40,33 @@ try {
     const wasm = readFileSync(new URL(import.meta.resolve('granule-mp3/granule.wasm')));
     const recording = await openWav(file, await WebAssembly.compile(wasm));
     assert.equal(recording.info.channels, 2);
+    const options = { sampleRate: 44100, channels: 2 };
+    const pcm = new Int16Array(await file.arrayBuffer(), 44);
+    const raw = Buffer.from(await (await recording.encode({ gapless: false })).arrayBuffer());
+    const [live, known] = await Promise.all([
+      createEncoder(options),
+      createEncoder({ ...options, gapless: true, samplesPerChannel: pcm.length / 2 },
+        await WebAssembly.compile(wasm))
+    ]);
+    const frames = [];
+    // Vary block size and switch representations without changing sample values.
+    const sizes = [1, 128, 1151, 1152, 1153, 4097, 16385];
+    for (let i = 0, j = 0; i < pcm.length; j++) {
+      const part = pcm.subarray(i, i + 2 * sizes[j % sizes.length]);
+      const output = live.push(j % 2 ? Float32Array.from(part, x => x / 32768) : part);
+      assert(output instanceof Uint8Array);
+      if (output.length) frames.push(output);
+      i += part.length;
+    }
+    assert(frames.length > 1, 'Expected incremental output before finish');
+    const tail = live.finish();
+    assert(tail.length);
+    assert(Buffer.concat([...frames, tail]).equals(raw));
+    assert.throws(() => live.finish(), /closed/);
+    assert.throws(() => live.push(pcm), /closed/);
+    assert.equal(known.push(new Int16Array()).length, 0);
+    // One call exceeds the WebAssembly input capacity.
+    assert(Buffer.concat([known.push(pcm), known.finish()]).equals(expected));
     const chunks = [];
     for await (const chunk of recording.encodeChunks()) chunks.push(chunk);
     assert(chunks.length > 2);
@@ -61,7 +88,7 @@ try {
   writeFileSync(join(dir, 'browser.mjs'), `
     import assert from 'node:assert/strict';
     import { readFileSync } from 'node:fs';
-    import { encodeWav } from 'granule-mp3';
+    import { createEncoder, encodeWav } from 'granule-mp3';
     let calls = 0;
     globalThis.fetch = async url => {
       assert.equal(url.href, import.meta.resolve('granule-mp3/granule.wasm'));
@@ -71,6 +98,11 @@ try {
     const file = new Blob([readFileSync('input.wav')]);
     await assert.rejects(encodeWav(file), /404/);
     const outputs = await Promise.all([encodeWav(file), encodeWav(file)]);
+    const pcm = new Int16Array(await file.arrayBuffer(), 44);
+    const encoder = await createEncoder({ sampleRate: 44100, channels: 2,
+      gapless: true, samplesPerChannel: pcm.length / 2 });
+    const output = Buffer.concat([encoder.push(pcm), encoder.finish()]);
+    assert(output.equals(readFileSync('expected.mp3')));
     assert.equal(calls, 2);
     for (const mp3 of outputs) {
       assert(readFileSync('expected.mp3').equals(Buffer.from(await mp3.arrayBuffer())));
@@ -78,18 +110,27 @@ try {
   `);
   run(process.execPath, ['--conditions=browser', 'browser.mjs']);
   writeFileSync(join(dir, 'types.mts'), `
-    import { openWav, encodeWav, type Recording, type EncodeOptions } from 'granule-mp3';
+    import { openWav, encodeWav, createEncoder, type Recording, type EncodeOptions, type PcmEncoder } from 'granule-mp3';
     declare const file: File;
     const options: EncodeOptions = { signal: new AbortController().signal, onProgress: n => n.toFixed(2) };
     const recording: Recording = await openWav(file);
     const blob: Blob = await encodeWav(file, options);
     for await (const chunk of recording.encodeChunks()) new Blob([chunk]);
+    const stream: PcmEncoder = await createEncoder({ sampleRate: 48000, channels: 2 });
+    declare const audio: AudioBuffer;
+    new Blob([stream.push(audio), stream.push(new Int16Array(32)),
+      stream.push(new Float32Array(2)), stream.finish()]);
+    stream.cancel();
+    // @ts-expect-error Byte buffers are not typed samples.
+    stream.push(new Uint8Array(4));
+    // @ts-expect-error The input channel count is required.
+    await createEncoder({ sampleRate: 48000 });
     // @ts-expect-error Bitrates are numeric.
     await recording.encode({ kbps: '96' });
   `);
   if (process.env.TSC) run(resolve(process.env.TSC), ['--noEmit', '--strict', '--module', 'nodenext',
     '--target', 'es2022', 'types.mts']);
-  console.log('Verified the installed npm archive, WASM, Blob output, streaming, cancellation and reuse.');
+  console.log('Verified the installed npm archive, WASM, Blob output, WAV and PCM streaming, cancellation and reuse.');
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

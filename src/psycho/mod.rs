@@ -503,6 +503,19 @@ impl Model {
         frames
     }
 
+    // Downsampling can release at most one sample per padded input
+    // position. Each frame drained by append removes exactly one frame
+    // from this count. The final delay frame is unconditional.
+    pub(crate) fn finish_frame_bound(&self) -> usize {
+        let buffered = self.pcm.len() / self.profile.config.channels().count() - LEAD;
+        let tail = if self.resampler.is_some() {
+            crate::resample::HALF
+        } else {
+            0
+        };
+        (buffered + tail).div_ceil(SAMPLES_PER_FRAME) + 1
+    }
+
     /// Zero-pad the remaining input and drain the analysis delay once.
     pub fn finish(self) -> Vec<Frame> {
         self.finish_with_lookahead(0)

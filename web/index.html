@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>Granule · WAV to MP3</title>
+  <title>Granule · Record or convert to MP3</title>
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.mjs"></script>
@@ -25,14 +25,22 @@
     </nav>
   </header>
   <main>
-    <h1>WAV <svg viewBox="0 0 88 60" aria-label="to" role="img"><path d="M6 30h74M56 7l24 23-24 23"/></svg> MP3</h1>
-    <p class="intro">Encode a WAV, compare bitrates or try a blind listening test.</p>
+    <h1><span id="input-title">WAV</span> <svg viewBox="0 0 88 60" aria-label="to" role="img"><path d="M6 30h74M56 7l24 23-24 23"/></svg> MP3</h1>
+    <p class="intro">Convert a WAV or record your voice. Everything runs in your browser.</p>
 
     <section id="panel" aria-label="MP3 encoder">
       <input id="file" type="file" accept=".wav,.wave,audio/wav,audio/x-wav" hidden>
       <div id="drop">
         <canvas id="waves" aria-hidden="true"></canvas>
-        <div class="prompt">
+        <div class="switcher" id="input-mode" role="group" aria-label="Audio source">
+          <button id="wav-mode" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM9 12v3m3-6v9m3-7v5"/></svg>WAV file
+          </button>
+          <button id="mic-mode" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/></svg>Microphone
+          </button>
+        </div>
+        <div class="prompt" id="file-prompt">
           <h2>Drop a WAV file here</h2>
           <p>16-bit, 24-bit or 32-bit float · Mono or stereo</p>
           <div class="actions">
@@ -45,6 +53,13 @@
               Try a sample
             </button>
           </div>
+        </div>
+        <div class="prompt" id="mic-prompt" hidden>
+          <h2 id="mic-title">Record your voice</h2>
+          <p id="mic-details">Mono · 48 kHz · MP3</p>
+          <p id="mic-hint">Allow microphone access when prompted.</p>
+          <canvas id="meter" aria-hidden="true" hidden></canvas>
+          <button id="discard" hidden>Cancel</button>
         </div>
       </div>
       <div id="recording" hidden>
@@ -59,7 +74,7 @@
         </div>
         <div id="player">
           <div class="row">
-            <div class="switcher" role="group" aria-label="Compare playback">
+            <div class="switcher" id="playback-mode" role="group" aria-label="Compare playback">
               <button id="original" aria-pressed="true">Original</button>
               <button id="encoded" aria-pressed="false" disabled>MP3</button>
             </div>
@@ -89,6 +104,10 @@
           <input type="checkbox" role="switch" id="gapless" checked> Gapless
         </label>
         <button id="compare" title="Compare up to 20 seconds from the playback position" hidden aria-haspopup="dialog">Compare bitrates</button>
+        <button id="record" class="primary" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>
+          <span>Start recording</span>
+        </button>
         <button id="encode" class="primary" disabled>
           <span>Encode MP3</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>

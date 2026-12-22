@@ -1,11 +1,11 @@
 {
   "name": "granule-mp3",
   "version": "@VERSION@",
-  "description": "Encode WAV to MP3 in browsers and Node.js with Rust and WebAssembly",
+  "description": "Encode WAV and streaming PCM to MP3 in browsers and Node.js with Rust and WebAssembly",
   "license": "LGPL-2.0-or-later",
   "repository": "github:djschilling/granule-mp3",
   "homepage": "https://github.com/djschilling/granule-mp3",
-  "keywords": ["mp3", "wav", "audio", "encoder", "wasm"],
+  "keywords": ["mp3", "wav", "pcm", "audio", "encoder", "wasm"],
   "type": "module",
   "types": "./index.d.mts",
   "exports": {

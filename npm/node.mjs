@@ -2,5 +2,5 @@
 import { readFile } from 'node:fs/promises';
 import { createApi } from './api.mjs';
 
-export const { openWav, encodeWav } = createApi(async () =>
+export const { openWav, encodeWav, createEncoder } = createApi(async () =>
   WebAssembly.compile(await readFile(new URL('./granule.wasm', import.meta.url))));

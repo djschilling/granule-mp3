@@ -2,8 +2,7 @@
 //! Native CBR pipeline with 48 future frames and RDOQ.
 #[path = "../src/cli/stream.rs"]
 mod stream;
-#[path = "../src/cli/wav.rs"]
-pub mod wav;
+pub use granule_mp3::wav;
 
 use granule_mp3::{Channels, Config};
 use std::io;

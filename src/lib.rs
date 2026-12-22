@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
 //! Granule is a streaming MPEG-1 Layer III (MP3) encoder written in Rust.
 //!
+//! For a complete recording, use [encode], [encode_i24] or [encode_f32].
+//! For WAV input, [wav::Reader] reads normalized PCM in blocks.
+//! Use [Encoder::into_writer] to send output directly to a [std::io::Write] sink.
+//! To manage output buffers yourself, check [Encoder::max_push_bytes] and
+//! [Encoder::max_finish_bytes] before each operation.
+//!
 //! Use one [Encoder] per recording. Pass signed 16-bit samples to
 //! [Encoder::push], interleaving left and right for stereo. The lookahead
 //! and bit reservoir can delay output. For higher precision, use
 //! [Encoder::push_i24] or [Encoder::push_f32] on the same stream.
-//! Always call [Encoder::finish].
+//! Always call [Encoder::finish] or [EncoderWriter::finish] when streaming.
 //!
 //! ```
 //! use granule_mp3::{Channels, Config, Encoder, inspect};
@@ -52,6 +58,7 @@ mod math;
 pub mod metadata;
 mod pcm;
 mod resample;
+pub mod wav;
 
 #[cfg(not(feature = "unstable-internals"))]
 use codec::*;
@@ -60,7 +67,9 @@ use codec::*;
 pub use codec::*;
 
 pub use bitstream::Error as BitstreamError;
-pub use encoder::{EncodeError, Encoder, ParallelEncoder};
+pub use encoder::{
+    EncodeError, Encoder, EncoderWriter, ParallelEncoder, encode, encode_f32, encode_i24,
+};
 pub use frame::{FrameError, StreamInfo, inspect};
 pub use planner::{DEFAULT_LOOKAHEAD, PlanError};
 pub use quantize::Error as QuantizationError;

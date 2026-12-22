@@ -1,10 +1,38 @@
 # granule-mp3
 
-Encode WAV files to MP3 in a browser or Node.js 22+ with WebAssembly. This ESM package includes TypeScript declarations and has no runtime dependencies. Granule is an independent Rust port of [Marco Arment's FLAME](https://github.com/marcoarment/flame), based on [LAME](https://lame.sourceforge.io/), built with extensive AI assistance.
+Encode streaming PCM and WAV files to MP3 in a browser or Node.js 22+ with WebAssembly. This ESM package includes TypeScript declarations and has no runtime dependencies. Granule is an independent Rust port of [Marco Arment's FLAME](https://github.com/marcoarment/flame), based on [LAME](https://lame.sourceforge.io/), built with extensive AI assistance.
 
 Install with `npm install granule-mp3`. Use `import` in an ES module.
 
-## Browser
+## Live PCM input
+
+Use `createEncoder` for one recording of any duration. The input can arrive in blocks of different sizes. Write each result before requesting the next block to keep memory bounded.
+
+```js
+import { createEncoder } from 'granule-mp3';
+
+export async function encodeLive(blocks, write, signal) {
+  const encoder = await createEncoder({ sampleRate: 48000, channels: 2, kbps: 96, signal });
+  try {
+    for await (const pcm of blocks) {
+      const bytes = encoder.push(pcm);
+      if (bytes.length) await write(bytes);
+    }
+    await write(encoder.finish());
+  } finally {
+    encoder.cancel();
+  }
+}
+```
+
+- Supply the original integer `sampleRate` (at least 44100 Hz) and `channels` (1 or 2). The default bitrate is 96 kbit/s. Higher sample rates are downsampled automatically.
+- Use signed `Int16Array` or normalized `Float32Array` values. Stereo arrays must contain complete interleaved left/right pairs. Float values outside −1 to 1 are clipped. Web Audio `AudioBuffer` input must match the configured rate and channel count.
+- After asynchronous initialization, `push` and `finish` are synchronous. Run them in a worker for sustained recording. Each result is an independent `Uint8Array`. The first results may be empty because the encoder needs 48 future frames plus analysis and reservoir buffering.
+- Always append the result of `finish()`, even for a short clip. It closes the encoder. Use `cancel()` to discard pending audio. An aborted signal is checked between calls. Discard partial output after cancellation or an encoding failure.
+- PCM streams default to audio frames only. For a known length, pass a positive integer `samplesPerChannel` before resampling. The encoder checks that the supplied length matches. Set `gapless: true` with that count to include the same Info frame as a gapless WAV encode.
+- Pass a compiled module as the second argument to `createEncoder(options, module)` to use your own copy of this package’s WASM file.
+
+## WAV input in the browser
 
 Use a module worker for long recordings. The default loader fetches the bundled `granule.wasm` next to the browser entry point. Serve it with your application. No audio leaves the device.
 

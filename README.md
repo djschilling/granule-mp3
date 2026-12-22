@@ -68,6 +68,8 @@ fn encode(pcm: &[i16]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
 
 Pass complete left/right pairs for stereo. Keep one encoder per recording and always call `finish`. Use `Encoder::new(config)` or the CLI flag `--serial` to run on one thread. Parallel mode uses four threads and produces the same MP3 bytes for the same input and build.
 
+The [unreleased Rust API](docs/usage.md#rust-api-additions-in-050-unreleased) adds `encode(&pcm, config)`, direct output to `std::io::Write`, separate stereo channels, a WAV reader and output buffer bounds.
+
 See the [WAV](https://github.com/djschilling/granule-mp3/blob/v0.4.0/examples/encode_wav.rs) and [PCM streaming](https://github.com/djschilling/granule-mp3/blob/v0.4.0/examples/streaming.rs) examples for complete programs.
 
 ## Encode a WAV file in JavaScript
@@ -81,6 +83,8 @@ const mp3 = await encodeWav(file, { kbps: 96 });
 ```
 
 The result is an MP3 Blob. For streaming output and details on serving the WASM file, see the [package guide](https://github.com/djschilling/granule-mp3/blob/v0.4.0/npm/README.md).
+
+The [unreleased PCM streaming API](docs/browser.md#streaming-pcm-in-050-unreleased) accepts live `Int16Array`, `Float32Array` and Web Audio `AudioBuffer` blocks. The development demo uses it to [record from your microphone](docs/browser.md#record-from-the-microphone) and export an MP3 locally.
 
 ## Supported audio
 

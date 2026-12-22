@@ -2,7 +2,7 @@
 //! Encode WAV files and raw PCM streams using the Granule library.
 
 mod stream;
-mod wav;
+use granule_mp3::wav;
 
 use granule_mp3::{
     Channels, Config,

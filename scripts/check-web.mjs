@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openWav } from '../target/web/encoder.mjs';
+import { createEncoder, openWav } from '../target/web/encoder.mjs';
 import { sample } from '../target/web/sample.mjs';
 
 const module = new WebAssembly.Module(readFileSync('target/web/granule.wasm'));
@@ -47,12 +47,24 @@ async function check(rate, channels, format, frames, rates) {
   const outputRate = rate === 44100 || rate === 88200 ? 44100 : 48000;
   assert.equal(wav.info.outputRate, outputRate);
   const count = Math.ceil(frames * outputRate / rate);
+  const samples = format === 's16' ?
+    Int16Array.from({ length: frames * channels }, (_, i) => input.readInt16LE(44 + 2 * i)) :
+    Float32Array.from({ length: frames * channels }, (_, i) => format === 'f32' ?
+      input.readFloatLE(44 + 4 * i) : input.readIntLE(44 + 3 * i, 3) / 8388608);
   for (const kbps of rates) {
     const progress = [];
     const blob = await wav.encode({ kbps, onProgress: n => progress.push(n) });
     assert.equal(progress.at(-1), 1);
     assert(progress.every((n, i) => n > (progress[i - 1] ?? 0) && n <= 1));
     const data = Buffer.from(await blob.arrayBuffer());
+    const encoder = createEncoder(module, { sampleRate: rate, channels, kbps,
+      samplesPerChannel: frames, gapless: true });
+    const chunks = [];
+    for (let i = 0; i < samples.length; i += 127 * channels) {
+      chunks.push(encoder.push(samples.subarray(i, i + 127 * channels)));
+    }
+    chunks.push(encoder.finish());
+    assert(Buffer.concat(chunks).equals(data), 'PCM mismatch at ' + [rate, channels, kbps]);
     const native = execFileSync('target/release/granule', ['--serial', '--gapless', '-b', String(kbps), '-', '-'], { input });
     assert.equal(data.length, native.length);
     const offset = channels === 1 ? 21 : 36;
@@ -73,7 +85,70 @@ async function check(rate, channels, format, frames, rates) {
   }
 }
 
+async function checkPcm() {
+  const options = { sampleRate: 48000, channels: 2, kbps: 320 };
+  for (const invalid of [{sampleRate: 44100.5}, {sampleRate: 32000}, {sampleRate: 2 ** 32 + 48000},
+    {channels: 3}, {kbps: 65}, {channels: 1}, {kbps: -1}, {gapless: true},
+    {samplesPerChannel: 0}, {samplesPerChannel: Number.MAX_SAFE_INTEGER + 1}]) {
+    assert.throws(() => createEncoder(module, { ...options, ...invalid }));
+  }
+  const wav = wave(48000, 2, 'f32', 160001);
+  const recording = await openWav(module, new Blob([wav]));
+  const raw = Buffer.from(await (await recording.encode({ kbps: 320, gapless: false })).arrayBuffer());
+  const samples = new Float32Array(wav.buffer, wav.byteOffset + 44, 160001 * 2);
+  const planes = [0, 1].map(c => samples.filter((_, i) => i % 2 === c));
+  const audio = { sampleRate: 48000, numberOfChannels: 2, length: samples.length / 2,
+    getChannelData: c => planes[c] };
+  const enc = createEncoder(module, options);
+  for (const bad of [null, [], new Uint8Array(4), new Float64Array(4), new Int16Array(3),
+    { ...audio, numberOfChannels: 1 }, { ...audio, sampleRate: 44100 },
+    { ...audio, length: 10 }, new Float32Array([0, Infinity])]) {
+    assert.throws(() => enc.push(bad));
+  }
+  const last = samples.at(-1);
+  samples[samples.length - 1] = NaN;
+  assert.throws(() => enc.push(samples), /finite/);
+  samples[samples.length - 1] = last;
+  const first = enc.push(audio);
+  const tail = enc.finish();
+  assert(first.length && tail.length > 48000, 'Expected streaming output and a large final drain');
+  assert(Buffer.concat([first, tail]).equals(raw));
+  const exact = createEncoder(module, { ...options, samplesPerChannel: audio.length });
+  assert.throws(() => exact.push(new Float32Array(samples.length + 2)), /Too many/);
+  assert(Buffer.concat([exact.push(samples), exact.finish()]).equals(raw));
+  const short = createEncoder(module, { ...options, samplesPerChannel: 2 });
+  short.push(new Int16Array(2));
+  assert.throws(() => short.finish(), /Incomplete/);
+  assert.throws(() => short.finish(), /closed/);
+  const aborted = new AbortController();
+  const stopped = createEncoder(module, { ...options, signal: aborted.signal });
+  stopped.push(samples.subarray(0, 256));
+  aborted.abort();
+  assert.throws(() => stopped.finish(), { name: 'AbortError' });
+  assert.throws(() => createEncoder(module, { ...options, signal: aborted.signal }), { name: 'AbortError' });
+  const cancelled = createEncoder(module, options);
+  cancelled.cancel();
+  cancelled.cancel();
+  assert.throws(() => cancelled.push(samples), /closed/);
+
+  // The WASM entry points must enforce the same limits without the JS wrapper.
+  const api = new WebAssembly.Instance(module).exports;
+  const start = () => api.granule_start_pcm(48000, 2, 96, 0n, false);
+  assert(api.granule_push_pcm(4, 2) < 0);
+  for (const [bytes, width] of [[4, 3], [2, 2], [4, 4], [api.granule_capacity() + 4, 2]]) {
+    assert.equal(start(), 0);
+    assert(api.granule_push_pcm(bytes, width) < 0);
+    assert(api.granule_finish() < 0);
+  }
+  assert.equal(start(), 0);
+  assert(api.granule_push(4) < 0);
+  assert(api.granule_start_pcm(48000, 2, 96, 0n, true) < 0);
+  assert(api.granule_start_pcm(48000, 2, 96, 1n, false) === 0);
+  assert(api.granule_push_pcm(8, 2) < 0);
+}
+
 try {
+  await checkPcm();
   for (const hz of [44100, 48000]) {
     const mono = [32, 40, 48, 56, 64, 80, 96, 112, 128, 160];
     await check(hz, 1, 's16', 16807, mono);
@@ -92,7 +167,9 @@ try {
   const invalid = await openWav(module, new Blob([bad]));
   await assert.rejects(invalid.encode({ kbps: 320 }), /bitrate/);
   await assert.rejects(invalid.encode(), /finite/);
-  console.log('Verified 48 CBR profiles, 24-bit and float resampling, gapless trim, replay and input errors.');
+  console.log('Verified WAV and PCM byte identity for 48 CBR profiles, 24-bit and float resampling, gapless trim, replay and input errors.');
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }
+
+await import('./check-recording.mjs');

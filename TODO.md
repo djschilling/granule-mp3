@@ -33,14 +33,14 @@ Explore peak RSS below 8 MiB serial and 9 MiB parallel on the same corpus if thr
 
 ### 3. Simplify Rust integration
 
-- [ ] Add a one-shot PCM helper and a streaming adapter for `std::io::Write`. Handle short writes and surface errors during finalization.
-- [ ] Provide output size bounds for input blocks and `finish` in both modes. Test the final burst at 128–320 kbit/s, including the reservoir and parallel queue. See [FLAME issue 7](https://github.com/marcoarment/flame/issues/7).
-- [ ] Expose the shared WAV reader and accept separate left and right PCM slices in addition to interleaved audio.
+- [x] Add a one-shot PCM helper and a streaming adapter for `std::io::Write`. Handle short writes and surface errors during finalization.
+- [x] Provide output size bounds for input blocks and `finish` in both modes. Test the final burst at 128–320 kbit/s, including the reservoir and parallel queue. See [FLAME issue 7](https://github.com/marcoarment/flame/issues/7).
+- [x] Expose the shared WAV reader and accept separate left and right PCM slices in addition to interleaved audio.
 
 ### 4. Support live PCM in JavaScript
 
-- [ ] Accept `Int16Array`, `Float32Array` and Web Audio `AudioBuffer` input. Allow incremental input and output without a seekable WAV file.
-- [ ] Add a module worker example and local microphone recording with MP3 export to the browser demo. Keep microphone access opt-in and support cancellation.
+- [x] Accept `Int16Array`, `Float32Array` and Web Audio `AudioBuffer` input. Allow incremental input and output without a seekable WAV file.
+- [x] Add a module worker example and local microphone recording with MP3 export to the browser demo. Keep microphone access opt-in and support cancellation.
 
 ### 5. Improve podcast and CLI workflows
 
