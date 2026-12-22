@@ -1,6 +1,6 @@
 # Encoding audio
 
-This guide covers Granule 0.4.2. See the guides for [0.3.0](https://github.com/djschilling/granule-mp3/blob/v0.3.0/docs/usage.md) and [0.1.0](https://github.com/djschilling/granule-mp3/blob/v0.1.0/docs/usage.md) for earlier releases.
+This guide covers Granule 0.5.0. See the guides for [0.4.2](https://github.com/djschilling/granule-mp3/blob/v0.4.2/docs/usage.md), [0.3.0](https://github.com/djschilling/granule-mp3/blob/v0.3.0/docs/usage.md) and [0.1.0](https://github.com/djschilling/granule-mp3/blob/v0.1.0/docs/usage.md) for earlier releases.
 
 The [browser demo](browser.md) offers a local alternative for WAV input with bitrate selection and gapless playback.
 
@@ -44,6 +44,7 @@ Running `granule` without arguments prints the same help as `granule --help` and
 
 ```text
 granule [OPTIONS] INPUT OUTPUT
+granule [OPTIONS] --batch DIR INPUT...
 granule [OPTIONS] --raw --rate HZ --channels N [--format FORMAT] INPUT OUTPUT
 ```
 
@@ -65,14 +66,14 @@ ffmpeg -v error -i interview.flac -ar 44100 -ac 2 -f s16le - |
   granule --raw --rate 44100 --channels 2 -b 128 - interview.mp3
 ```
 
-### Batch encoding and RF64 in 0.5.0 (unreleased)
+### Batch encoding and RF64
 
-Build the development CLI with `cargo build --release --bin granule`. Pass a destination directory followed by input paths. To encode a whole folder, use a shell that expands wildcards.
+Pass a destination directory followed by input paths. To encode a whole folder, use a shell that expands wildcards.
 
 ```sh
-target/release/granule --batch mp3 --gapless -b 96 interviews/*.wav
-target/release/granule --stats-json --batch out one.wav two.rf64 2> results.jsonl
-target/release/granule --stats-json episode.wav - > episode.mp3 2> result.json
+granule --batch mp3 --gapless -b 96 interviews/*.wav
+granule --stats-json --batch out one.wav two.rf64 2> results.jsonl
+granule --stats-json episode.wav - > episode.mp3 2> result.json
 ```
 
 Granule creates the directory if needed. Each input gets its own encoder and an MP3 named after the input stem. Jobs run in argument order. Options and tags apply to every recording. For a raw batch, all files must share the same PCM layout. Batch mode requires file paths and rejects `-`.
@@ -110,12 +111,12 @@ For WAV or a regular raw file, Granule knows the input length and can write gapl
 granule --raw --format f32le --rate 96000 --channels 2 --gapless - live.mp3 < live.f32le
 ```
 
-### Podcast metadata in 0.5.0 (unreleased)
+### Podcast metadata
 
-Build the development CLI with `cargo build --release --bin granule`. For an episode longer than 83.5 seconds, try
+For an episode longer than 83.5 seconds, try
 
 ```sh
-target/release/granule --title "On location" --album "Field Notes" --artist "River" \
+granule --title "On location" --album "Field Notes" --artist "River" \
   --feed-url "https://example.org/feed.xml" --episode-id "field-notes-42" \
   --description "A conversation by the river" --category "Arts" --keywords "sound,nature" \
   --cover cover.jpg --chapter 0 "Introduction" --chapter 1:23.500 "Interview" \
@@ -200,9 +201,9 @@ Each frame represents 1,152 samples per channel at the MP3 rate. The 48-frame lo
 
 Use `granule_mp3::inspect(config, &mp3)` on a complete tag-free recording to check boundaries, headers and reservoir offsets. For an audio check, decode with an independent tool such as FFmpeg or mpg123.
 
-### Rust API additions in 0.5.0 (unreleased)
+### Rust API additions
 
-These examples use the development checkout. To try them before release, point your Cargo dependency at the local checkout with `granule-mp3 = { path = "../granule-mp3" }` and adjust the path as needed.
+These examples require `granule-mp3 = "0.5"` in your Cargo dependencies.
 
 For a complete recording in memory, use `encode` for signed 16-bit PCM, `encode_i24` for right-aligned signed 24-bit values in `i32`, or `encode_f32` for normalized floats. These helpers use the serial encoder and return a tag-free MP3.
 
@@ -276,7 +277,7 @@ fn encode_blocks(blocks: &[Vec<i16>]) -> Result<Vec<u8>, Box<dyn std::error::Err
 
 ## Run the examples from source
 
-Extract `granule-0.4.2-source.tar.gz` from [the 0.4.2 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.4.2). Run these commands from the directory containing `Cargo.toml` with your own input files. The streaming example expects 48 kHz mono PCM in signed 16-bit little-endian format.
+Extract `granule-0.5.0-source.tar.gz` from [the 0.5.0 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.0). Run these commands from the directory containing `Cargo.toml` with your own input files. The streaming example expects 48 kHz mono PCM in signed 16-bit little-endian format.
 
 ```sh
 cargo run --release --locked --example encode_wav -- episode.wav > episode.mp3

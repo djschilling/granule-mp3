@@ -16,10 +16,8 @@ Keep the native encoder in Rust with no external crates or C dependencies. Prese
 - [x] Specialize the global gain and scalefactor search by bit width. [Search time fell by 13.25%](benchmarks/v0.5.0/README.md#global-gain-and-scalefactor-search) on the M5 Pro.
 - [x] Cache the effective bit cost of each quantization candidate. [Pricing took 6.91% less time](benchmarks/v0.5.0/README.md#pricing-quantization-candidates) on the M5 Pro. Whole-file timing remained inconclusive.
 - [x] Specialize pair costs during table construction and reuse the spare price lane when sampling the rate-distortion curve. [Isolated timings](benchmarks/v0.5.0/README.md#quantization-tables-and-rate-distortion-curves) fell by 0.37% and 3.15% respectively on the M5 Pro.
-- [ ] Reduce total serial time further on active frames. A separate coefficient refinement thread and a larger worker queue did not consistently improve throughput. Keep reservoir decisions, calibration and feedback in order.
 - [x] Measure the [crossover for short clips](benchmarks/v0.5.0/README.md#short-recordings). Select a mode per known-length recording and keep explicit mode selection.
 - [x] Investigate the Intel Mac slowdown and compare runtime CPU dispatch with portable output. See the [paired benchmarks](benchmarks/x86-dispatch/README.md) and [original measurements](benchmarks/platforms/README.md).
-- [ ] Repeat the paired comparison on an idle physical Intel Mac and profile serial encoding there. Hosted runners share CPU resources.
 
 On the M5 Pro, aim for in-memory throughput of 1.10× serial and 2.30× parallel compared with single-threaded FLAME. These are exploratory targets.
 
@@ -27,7 +25,6 @@ On the M5 Pro, aim for in-memory throughput of 1.10× serial and 2.30× parallel
 
 - [x] Reserve candidates by bitrate and narrow the step index.
 - [x] Evaluate pooling live quantization candidates during lookahead. [Rejected the copying approach](benchmarks/v0.5.0/README.md#candidate-pool) because it slowed parallel encoding. Revisit only if the solver can read shared storage directly.
-- [ ] Reduce recurring allocations on block changes and measure allocation counts after startup. Check silence, transients, long streams and high bitrates separately.
 
 Explore peak RSS below 8 MiB serial and 9 MiB parallel on the same corpus if throughput holds.
 
@@ -49,11 +46,15 @@ Explore peak RSS below 8 MiB serial and 9 MiB parallel on the same corpus if thr
 
 ### 6. Verify before release
 
-- [ ] Benchmark each optimization independently against its parent, 0.4.2 and the [pinned FLAME revision](reference/REVISION). Separate end-to-end memory and time from in-memory throughput.
+- [x] Record [isolated optimization measurements and the release comparison](benchmarks/v0.5.0/README.md) against 0.4.2 and the [pinned FLAME revision](reference/REVISION). Keep whole-process measurements separate from in-memory timings.
 - [ ] Check serial and parallel byte identity, all CBR profiles, chunk boundaries, high-rate PCM, gapless trim and independent decoding. Repeat on ARM64, x86-64 and WebAssembly where supported.
 - [ ] Run the Rust, CLI, browser and npm suites, including installation from packaged artifacts. Update the changelog and usage examples.
 
 ## Later exploration
+
+- [ ] Reduce total serial time further on active frames. A separate coefficient refinement thread and a larger worker queue did not consistently improve throughput. Keep reservoir decisions, calibration and feedback in order.
+- [ ] Repeat the paired comparison on an idle physical Intel Mac and profile serial encoding there. Hosted runners share CPU resources.
+- [ ] Reduce recurring allocations on block changes and measure allocation counts after startup. Check silence, transients, long streams and high bitrates separately.
 
 - VBR and ABR, a C-compatible API, native FFmpeg integration and Python bindings.
 - GPU experiments only if CPU profiling suggests enough parallel work to offset transfer and startup costs.

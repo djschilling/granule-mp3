@@ -48,7 +48,7 @@ The directory contains static files, the Rust WebAssembly module, license, attri
 
 ## Supported audio and limits
 
-- The demo reads the [same WAV layouts](usage.md#command-line) as the CLI, including RF64 in the development build. Use mono or stereo at 44,100 Hz or above. The first audio chunk header must be within the first MiB. Original playback depends on browser support for the source format. The comparison tool converts short RF64 excerpts to RIFF in memory.
+- The demo reads the [same WAV layouts](usage.md#command-line) as the CLI, including RF64. Use mono or stereo at 44,100 Hz or above. The first audio chunk header must be within the first MiB. Original playback depends on browser support for the source format. The comparison tool converts short RF64 excerpts to RIFF in memory.
 - Mono supports 32–160 kbit/s and stereo supports 32–320 kbit/s at the listed MPEG rates. Higher input rates are downsampled by Granule. Gapless metadata is on by default in the demo. Turn it off for a tag-free stream. Use the CLI or Rust library for ID3 tags.
 - One worker runs one serial Rust encoder. It reads at most 16,384 sample times per block. The browser retains the compressed result for playback and download. Memory use therefore grows with MP3 size. Use the CLI for long recordings or low-memory devices.
 - The waveform samples peaks in the first input channel. Playback switches use the browser's media controls internally and can have a short seek delay. Use **Compare bitrates** for synchronized switching.
@@ -70,11 +70,11 @@ export async function encodeTo(file, writable, signal) {
 }
 ```
 
-Pass a File or Blob and a writer that accepts Uint8Array blocks. The caller owns the writer and closes it on success or discards partial data on error. Use `encodeWav(file, options)` for a complete Blob. For RF64 files over 4 GiB in Node.js, the development package accepts an open `FileHandle` for positional reads. See the [package guide](https://github.com/djschilling/granule-mp3/blob/main/npm/README.md) for a Node.js file pipeline and options for bundlers.
+Pass a File or Blob and a writer that accepts Uint8Array blocks. The caller owns the writer and closes it on success or discards partial data on error. Use `encodeWav(file, options)` for a complete Blob. For RF64 files over 4 GiB in Node.js, the package accepts an open `FileHandle` for positional reads. See the [package guide](https://github.com/djschilling/granule-mp3/blob/v0.5.0/npm/README.md) for a Node.js file pipeline and options for bundlers.
 
-## Streaming PCM in 0.5.0 (unreleased)
+## Streaming PCM
 
-The development package accepts audio as it arrives, without a WAV header or a known duration. Build and install the local archive as described below. Keep one encoder per recording.
+`createEncoder` accepts audio as it arrives, without a WAV header or a known duration. This requires `granule-mp3` 0.5.0 or later. Keep one encoder per recording.
 
 ```js
 import { createEncoder } from 'granule-mp3';

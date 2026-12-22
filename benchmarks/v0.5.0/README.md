@@ -1,4 +1,25 @@
-# Granule 0.5.0 development measurements
+# Granule 0.5.0 measurements
+
+## Release comparison
+
+On 2026-12-22 we ran the [release benchmark](release.csv) on an Apple M5 Pro with rustc 1.100.0. The regular corpus covers 21 speech and music cases. Each number sums per-case medians over five measured rounds after warm-up, except for peak RSS, which averages the medians. Wall time includes process startup and I/O. The two extra silence and pause controls are excluded from the table. Both Rust modes matched 0.4.2 byte for byte on all 23 cases. FLAME was checked against its own reference output.
+
+| Build | Mode | Wall (ms) | CPU (ms) | Peak RSS (MiB) |
+|---|---|---:|---:|---:|
+| FLAME 7f495df | C | 1,696.54 | 1,647.20 | 28.17 |
+| 0.4.2 | serial | 1,660.04 | 1,614.99 | 9.09 |
+| 0.4.2 | parallel | 820.00 | 1,753.82 | 9.74 |
+| 0.5.0 | serial | 1,612.12 | 1,569.02 | 8.20 |
+| 0.5.0 | parallel | 798.03 | 1,717.93 | 8.88 |
+
+To repeat this comparison, prepare the PCM corpus, `v042` and `flame` as described in [Reproduce](#reproduce). Then run the following commands at the release revision.
+
+```sh
+cargo build --locked --release --example native
+python3 benchmarks/v0.5.0/measure.py target/comparison "$out/v042" "$out/flame" "$out/release.csv" --variant v050 target/release/examples/native
+```
+
+## Development measurements
 
 The [short recording benchmarks](#short-recordings) cover automatic thread selection. The [latest quantization measurements](#quantization-tables-and-rate-distortion-curves) compare two changes with the [cached candidate prices](#pricing-quantization-candidates), 0.4.2 and FLAME. The [earlier quantization measurements](#quantization-and-worker-scheduling) use the encoder with silent transform skipping as their baseline. The [silence optimization](#silent-transform-overlap) and [discarded pool experiment](#candidate-pool) were measured independently on top of the first four changes in [aa55c00](https://github.com/djschilling/granule-mp3/commit/aa55c006d83606d53854d987507fcd9d80fe5919). The measurements dated 2026-12-21 refer to that earlier build.
 

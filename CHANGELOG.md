@@ -1,28 +1,24 @@
 # Changelog
 
-## 0.5.0 (unreleased)
+## 0.5.0
 
-- Reduce lookahead memory by reserving fewer quantization candidates per band and storing fewer step offsets. All 64 steps remain available.
-- Skip FFT and masking calculations for completely silent windows while preserving block transitions and masking history.
-- Skip filterbank, MDCT and band processing during sustained digital silence once both transform histories have drained.
-- Choose the quantization scoring loop once per band to skip unnecessary envelope and penalty calculations.
-- Reuse the rounded sum of Huffman bits and the energy penalty across quantization price probes.
-- Use the known coefficient range to count Huffman bits when building quantization tables. Batch one more rate-distortion probe when the table depth stays unchanged.
-- Speed up the global gain search by evaluating each scalefactor width with fixed offsets, preserving all candidate choices and ties.
-- Accumulate distortion and energy penalties during final coefficient reconstruction and simplify the bounds of the exhaustive Huffman region search.
-- Avoid repeated price searches on frames with no active bands. Parallel workers can forward their zero costs without waiting for a price.
-- Process eight fractional-rate resampling windows together, preserving the original tap order.
-- Add single-call encoding for 16-bit, 24-bit and float PCM, separate stereo channels and a streaming adapter for `std::io::Write`.
-- Expose a streaming WAV reader and output size bounds for both encoders, including the final lookahead and reservoir drain.
-- Add incremental PCM input and MP3 output in JavaScript and WebAssembly via `createEncoder`, with optional gapless metadata for known-length recordings.
-- Record from the microphone in the browser demo, preview the MP3 and download it. Capture and encoding run locally.
-- Finish captured audio when the browser suspends recording. Let Safari prepare bitrate comparisons while playback is blocked and resume on a tap.
-- Add optional ID3v2.4 podcast fields, JPEG and PNG front covers and ordered chapters to the Rust API and CLI. Existing text tags, gapless metadata and encoded audio stay byte-identical.
-- Encode multiple files with `--batch DIR` and emit one JSON result per input on stderr with `--stats-json`.
-- Stream RF64 WAV recordings larger than 4 GiB in Rust, the CLI and WebAssembly.
-- Avoid worker startup for clips up to 50 ms mono or 25 ms stereo. The CLI selects a mode per input and accepts `--serial` or `--parallel` overrides. Rust callers can opt in with `EncoderWriter::auto`.
+Granule 0.5.0 adds live PCM streaming, local microphone recording and tools for publishing podcasts. The existing Rust encoder methods and CLI options remain available. On the same build target, the tested MP3 audio frames match 0.4.2 byte for byte.
 
-The existing encoder methods and CLI options remain available. The streaming examples now accept input rates above 48 kHz for comparisons with FLAME.
+### Recording and streaming
+
+- [Record in your browser](https://djschilling.github.io/granule-mp3/) and export an MP3 locally. Granule tries to finish the recording if the browser interrupts audio. Safari can prepare bitrate comparisons before playback starts.
+- Stream PCM into JavaScript and WebAssembly with `createEncoder`. Supply a sample count for gapless output or encode live input of unknown length. See the [JavaScript guide](https://github.com/djschilling/granule-mp3/blob/v0.5.0/npm/README.md).
+- Encode a complete buffer in one Rust call, stream into `std::io::Write`, pass separate stereo channels or read WAV input incrementally. Both encoders expose output size bounds for input blocks and finalization.
+
+### Podcast and batch workflows
+
+- Add ID3v2.4 podcast fields, JPEG or PNG cover art and ordered chapter markers in Rust or the CLI.
+- Encode multiple files with `--batch DIR` and report per-file results on stderr with `--stats-json`. Rust, the CLI and WebAssembly can read RF64 recordings larger than 4 GiB. See the [usage guide](https://github.com/djschilling/granule-mp3/blob/v0.5.0/docs/usage.md).
+
+### Performance
+
+- The CLI skips worker startup for clips up to 50 ms mono or 25 ms stereo. Use `--serial` or `--parallel` to override the choice. Rust callers can opt in with `EncoderWriter::auto`.
+- Reduce lookahead memory, skip redundant analysis of digital silence and speed up resampling and quantization searches. See the [measurements against Granule 0.4.2 and FLAME](https://github.com/djschilling/granule-mp3/blob/v0.5.0/benchmarks/v0.5.0/README.md).
 
 ## 0.4.2
 
