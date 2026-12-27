@@ -1,5 +1,7 @@
 # MP3 encoding benchmarks
 
+See the [0.6.0 benchmarks](v0.6.0/README.md) for batch throughput, [individual encoder changes](v0.6.0/README.md#single-file-encoding), the [serial solver](v0.6.0/solver.md), [RDOQ refinement](v0.6.0/refinement.md), [count1 and price retries](v0.6.0/count1.md), [parallel scheduling](v0.6.0/pipeline.md), [final quantization](v0.6.0/final-quantization.md) and [adjacent scalefactors](v0.6.0/neighbors.md) against 0.5.1 and FLAME.
+
 See the [0.5.0 development measurements](v0.5.0/README.md) for per-change timings, peak memory and byte comparisons with 0.4.2 and FLAME.
 
 See the [0.4.2 comparison with FLAME 7f495df](flame-7f495df/README.md) for updated timings, audio quality and reproduction steps. The measurements below use the previous FLAME revision 28370fe. The archived MP3 hashes apply only to that version of the encoder.

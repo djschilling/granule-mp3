@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-27. LGPL-2.0-or-later. See NOTICE.md.
 // Adapted from fq_build, fq_quant_band and fq_quant_air_c1. LGPL-2.0-or-later.
 mod kernel;
 
@@ -207,8 +207,9 @@ const INDEXED_STEPS: usize = 16;
 // Recycled tables retain their capacity. Grow by three groups at a
 // time so a single deep probe does not double it for the whole stream.
 const EXTRA_CANDIDATES: usize = 3 * 4;
-// Limit speculation to the common prefix. Keep step zero for silence.
-pub(super) const PREFIX: usize = 21;
+// Reserve step zero for silence and up to 28 speculative steps. The
+// solver still sets the exact depth once the preceding price arrives.
+pub(super) const PREFIX: usize = 29;
 // The widest MPEG-1 band is the final 48 kHz long band.
 pub(super) const MAX_LINES: usize = 192;
 
@@ -1118,12 +1119,22 @@ mod tests {
         let mut stopped = false;
         for kbps in [32, 96, 320] {
             let profile = Profile::new(Config::new(44100, Channels::Stereo, kbps).unwrap());
-            for envelope in [0., 0.35] {
+            // An unpenalized band may be predicted either way. Check both
+            // paths at the zero-step threshold, including stale scratch
+            // space when the worker waited for the exact price.
+            for (envelope, hole_cost, speculate) in [
+                (0., 1., true),
+                (0.35, 1., true),
+                (0., 0., true),
+                (0.35, 0., true),
+                (0., 0., false),
+                (0.35, 0., false),
+            ] {
                 let b = Band {
                     spectrum: vec![-1., 2., -3., 0., 0.07, 0.4, 1., 1.5],
                     mask: 1e-5,
                     weight: 0.835,
-                    hole_cost: 1.,
+                    hole_cost,
                     envelope,
                 };
                 let make = || Table::new(&b, pos, &profile).unwrap();
@@ -1132,8 +1143,10 @@ mod tests {
                 all.precompute(&profile, &mut waveform);
                 // The worker sometimes reaches the price with exactly
                 // one hit. Its continuation must stop at the very next hit.
-                for (k, &wave) in waveform[..all.active].iter().enumerate().skip(1) {
-                    let cutoff = if envelope == 0. {
+                for (k, &wave) in waveform[..all.active].iter().enumerate() {
+                    let cutoff = if k == 0 {
+                        all.zero_distortion()
+                    } else if envelope == 0. {
                         all.step(k).unwrap()[0].distortion
                     } else {
                         wave
@@ -1142,10 +1155,17 @@ mod tests {
                         let mut direct = make();
                         let mut worker = make();
                         let mut scratch = [f32::NAN; PREFIX];
-                        worker.precompute(&profile, &mut scratch);
+                        if speculate {
+                            let len = if hole_cost == 0. {
+                                crate::quantize::parallel::HINT_PREFIX
+                            } else {
+                                PREFIX
+                            };
+                            worker.precompute(&profile, &mut scratch[..len]);
+                        }
                         let prefix = worker.active;
                         worker.select_depth(price, &scratch, &profile);
-                        resumed |= worker.active > prefix;
+                        resumed |= speculate && worker.active > prefix;
                         stopped |= worker.active < prefix;
                         for (i, p) in [price, price * 0.25, 0.].into_iter().enumerate() {
                             direct.extend(p, &profile);

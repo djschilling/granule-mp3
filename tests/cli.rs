@@ -683,6 +683,13 @@ fn batch_keeps_existing_files_and_continues_after_bad_input() {
     fs::write(dir.join("out/a.mp3"), b"keep").unwrap();
     for invalid in [
         &["--batch", "out", "a.wav"][..],
+        &["--jobs", "2", "a.wav", "single.mp3"],
+        &["--jobs", "0", "--batch", "other", "a.wav"],
+        &["--jobs", "-1", "--batch", "other", "a.wav"],
+        &["--batch", "other", "a.wav", "--jobs"],
+        &["--batch", "other", "a.wav", "--jobs", "1.5"],
+        &["--jobs", "auto", "--jobs", "1", "--batch", "other", "a.wav"],
+        &["--jobs", "2", "--batch", "other", "a.wav", "a.wave"],
         &["--batch", "out", "-"],
         &["--batch", "out"],
         &["--batch", "other", "a.wav", "a.wave"],
@@ -693,7 +700,60 @@ fn batch_keeps_existing_files_and_continues_after_bad_input() {
         assert!(!bad.status.success() && bad.stdout.is_empty());
     }
     assert_eq!(fs::read(dir.join("out/a.mp3")).unwrap(), b"keep");
-    assert!(!dir.join("other/a.mp3").exists());
+    assert!(!dir.join("other").exists());
+    assert!(!dir.join("single.mp3").exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn concurrent_batch_preserves_files_tags_and_error_order() {
+    let dir = env::temp_dir().join(format!("granule-jobs-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let pcm: Vec<_> = (0..1152 * 2 * 56)
+        .flat_map(|i| ((i * 193) as i16).to_le_bytes())
+        .collect();
+    let good = wav(&pcm);
+    fs::write(dir.join("long.wav"), &good).unwrap();
+    fs::write(dir.join("bad.wav"), &good[..good.len() - 150]).unwrap();
+    fs::write(dir.join("keep.wav"), &good).unwrap();
+    fs::write(dir.join("last.wav"), wav(&pcm[..4096])).unwrap();
+    let args = ["--gapless", "--chapter", "0", "Start", "--title", "Test"];
+    let expected = pipe(&[&args[..], &["--serial", "-", "-"]].concat(), &good);
+    assert!(expected.status.success());
+    for (out, jobs, flag) in [
+        ("many", "4", "--serial"),
+        ("two", "2", "--parallel"),
+        ("auto", "auto", "--serial"),
+    ] {
+        let output = dir.join(out);
+        fs::create_dir(&output).unwrap();
+        fs::write(output.join("keep.mp3"), b"keep").unwrap();
+        let files = ["long.wav", "missing.wav", "bad.wav", "keep.wav", "last.wav"];
+        let result = cli()
+            .current_dir(&dir)
+            .args(args)
+            .args(["--jobs", jobs, flag, "--stats-json", "--batch", out])
+            .args(files)
+            .output()
+            .unwrap();
+        assert!(!result.status.success() && result.stdout.is_empty());
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert_eq!(stderr.lines().count(), files.len(), "{stderr}");
+        for (i, line) in stderr.lines().enumerate() {
+            assert!(line.contains(&format!(r#""input":"{}""#, files[i])));
+            if i == 0 || i == 4 {
+                assert!(line.contains(r#""ok":true"#));
+                assert!(line.contains(&format!(r#""mode":"{}""#, &flag[2..])));
+            } else {
+                assert!(line.contains(r#""ok":false"#));
+            }
+        }
+        assert!(fs::read(output.join("long.mp3")).unwrap() == expected.stdout);
+        assert_eq!(fs::read(output.join("keep.mp3")).unwrap(), b"keep");
+        assert!(!output.join("missing.mp3").exists());
+        assert!(!output.join("bad.mp3").exists());
+        assert!(output.join("last.mp3").is_file());
+    }
     fs::remove_dir_all(dir).unwrap();
 }
 

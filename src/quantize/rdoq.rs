@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-27. LGPL-2.0-or-later. See NOTICE.md.
 // Coefficient RDOQ adapted from FLAME fq_rdoq_ex, LGPL-2.0-or-later.
 use super::{
     Block, Error, Frame, QuantizedFrame, QuantizedUnit, UnitTable,
@@ -45,6 +45,62 @@ impl State {
             penalty,
         }
     }
+    fn silent(t: &Table, p: &Profile) -> Self {
+        // The unscaled zero candidate already holds waveform distortion.
+        if t.source.envelope == 0. {
+            return Self {
+                noise: t.metric.energy,
+                energy: 0.,
+                d: t.zero_distortion(),
+                penalty: if p.side { 0. } else { t.metric.penalty },
+            };
+        }
+        Self::new(t, p, t.metric.energy, 0., true)
+    }
+
+    // Score the first changed neighbor alongside the accepted band. Share
+    // the source load, but keep both FMA chains in the original line order.
+    pub(super) fn neighbors(
+        t: &Table,
+        p: &Profile,
+        (old, old_step): (&[i16], f32),
+        (new, new_step): (&[i16], f32),
+    ) -> [Self; 2] {
+        debug_assert_eq!(old.len(), t.source.spectrum.len());
+        debug_assert_eq!(new.len(), old.len());
+        crate::cpu::dispatch(|| {
+            let powers = POW43.first_chunk::<8192>().unwrap();
+            let (mut old_noise, mut new_noise) = (0., 0.);
+            let (mut old_energy, mut new_energy) = (0., 0.);
+            let (mut old_mask, mut new_mask) = (0, 0);
+            for ((&a, &b), &x) in old.iter().zip(new).zip(&t.source.spectrum) {
+                old_mask |= a;
+                new_mask |= b;
+                let ya = powers[(a.unsigned_abs() & 8191) as usize] * old_step;
+                let yb = powers[(b.unsigned_abs() & 8191) as usize] * new_step;
+                let da = x.abs() - ya;
+                let db = x.abs() - yb;
+                old_noise = da.mul_add(da, old_noise);
+                new_noise = db.mul_add(db, new_noise);
+                old_energy = ya.mul_add(ya, old_energy);
+                new_energy = yb.mul_add(yb, new_energy);
+            }
+            // Silent bands use the table's energy reduction, which can
+            // differ from the sequential sum even with zero reconstruction.
+            let finish = |mask, noise, energy| {
+                if mask == 0 {
+                    Self::silent(t, p)
+                } else {
+                    Self::new(t, p, noise, energy, true)
+                }
+            };
+            [
+                finish(old_mask, old_noise, old_energy),
+                finish(new_mask, new_noise, new_energy),
+            ]
+        })
+    }
+
     pub fn from_band(t: &Table, p: &Profile, u: &QuantizedUnit) -> Self {
         Self::with_step(
             t,
@@ -59,17 +115,9 @@ impl State {
 
     #[cfg_attr(target_arch = "x86_64", inline(always))]
     fn with_step_inner(t: &Table, p: &Profile, lines: &[i16], step: f32) -> Self {
-        if lines.iter().all(|&x| x == 0) {
-            // The unscaled zero candidate already holds waveform distortion.
-            if t.source.envelope == 0. {
-                return Self {
-                    noise: t.metric.energy,
-                    energy: 0.,
-                    d: t.zero_distortion(),
-                    penalty: if p.side { 0. } else { t.metric.penalty },
-                };
-            }
-            return Self::new(t, p, t.metric.energy, 0., true);
+        let (groups, rest) = lines.as_chunks::<8>();
+        if groups.iter().all(|q| *q == [0; 8]) && rest.iter().all(|&x| x == 0) {
+            return Self::silent(t, p);
         }
         let mut noise = 0f32;
         let mut energy = 0f32;
@@ -192,6 +240,17 @@ static PAIR_CHANGES: [[[[i8; 2]; 17 * 16]; 2]; 32] = {
     changes
 };
 
+// Count1 stores the first coefficient in the high bit. Visit set bits
+// in spectral order to preserve the sequence of fused updates in trim.
+fn active_lanes(mut mask: usize) -> impl Iterator<Item = usize> {
+    debug_assert!(mask < 16);
+    std::iter::from_fn(move || {
+        let bit = mask.checked_ilog2()?;
+        mask ^= 1 << bit;
+        Some(3 - bit as usize)
+    })
+}
+
 fn quad_edits(allowed: usize, fill: bool) -> impl Iterator<Item = usize> {
     // Earlier masks win ties. Enumerate only subsets of allowed, in
     // descending order for drops and ascending order for fills.
@@ -296,80 +355,80 @@ impl Trial<'_> {
         let (step, inv) = self.factors[b];
         let normal = self.selections[b].normal();
         let sub = (range.start - t.pos.start)..(range.end - t.pos.start);
-        let freqs = t.source.spectrum[sub.clone()].as_chunks::<2>().0;
-        let scales = t.powers[sub].as_chunks::<2>().0;
+        let freqs = &t.source.spectrum[sub.clone()];
+        let scales = &t.powers[sub];
         debug_assert!(range.start.is_multiple_of(2) && range.end.is_multiple_of(2));
-        let pairs = self.q[range].as_chunks_mut::<2>().0;
+        let lines = &mut self.q[range];
         let pow = POW43.first_chunk::<8192>().unwrap();
         let mut s = self.states[b];
         let mut bound = None;
-        for ((pair, xs), ps) in pairs.iter_mut().zip(freqs).zip(scales) {
-            for j in 0..2 {
-                let old = pair[j];
-                let other = pair[1 - j].min(15);
-                let [down, up] = delta[j][((old.min(16) << 4) | other) as usize];
-                let threshold = if s.penalty > 0. { 0.25 } else { 0.5945 };
-                let eligible = !((old == 0) & (ps[j] * inv < threshold));
-                let bounded = NORMAL_WAVEFORM || (normal & (bound == Some(0.)));
-                let lower = (old != 0) & (!bounded | (down < 0));
-                let raise = eligible & (old < max) & (!bounded | (up < 0) | (s.penalty != 0.));
+        // Walk the band in spectral order. Toggling the low bit finds
+        // the adjacent line, including an edit just made to the first lane.
+        for i in 0..lines.len() {
+            let j = i & 1;
+            let old = lines[i];
+            let other = lines[i ^ 1].min(15);
+            let [down, up] = delta[j][((old.min(16) << 4) | other) as usize];
+            let threshold = if s.penalty > 0. { 0.25 } else { 0.5945 };
+            let eligible = !((old == 0) & (scales[i] * inv < threshold));
+            let bounded = NORMAL_WAVEFORM || (normal & (bound == Some(0.)));
+            let lower = (old != 0) & (!bounded | (down < 0));
+            let raise = eligible & (old < max) & (!bounded | (up < 0) | (s.penalty != 0.));
 
-                let x = xs[j].abs();
-                let y = pow[(old & 8191) as usize] * step;
-                let mut best = (-1e-7, old, s);
-                // Visit just the legal directions in the original order, down then up.
-                for k in usize::from(!lower)..1 + usize::from(raise) {
-                    let (v, db) = if k == 1 {
-                        (old + 1, up)
-                    } else {
-                        (old.wrapping_sub(1), down)
-                    };
-                    let z = pow[(v & 8191) as usize] * step;
-                    let dn = (x - z) * (x - z) - (x - y) * (x - y);
-                    let de = z * z - y * y;
-                    let price = self.lambda * f32::from(db);
-                    if NORMAL_WAVEFORM {
-                        if (db >= 0) & (de <= 0.) {
-                            continue;
-                        }
-                    } else if (db >= 0) & ((de <= 0.) | (s.penalty == 0.)) & ((dn >= 0.) | normal) {
-                        if t.source.envelope == 0. {
-                            continue;
-                        }
-                        let offset = *bound.get_or_insert_with(|| {
-                            self.profile.distortion(&t.metric, s.noise) - s.d
-                        });
-                        if offset + price >= best.0 {
-                            continue;
-                        }
-                    }
-                    let noise = (s.noise + dn).max(0.);
-                    let energy = (s.energy + de).max(0.);
-                    let d = self.profile.distortion(&t.metric, noise);
-                    // The new penalty is nonnegative. Even eliminating the
-                    // old one must beat the best edit before evaluating log2.
-                    if (d - s.d) - self.lp * s.penalty + price >= best.0 {
+            let x = freqs[i].abs();
+            let y = pow[(old & 8191) as usize] * step;
+            let mut best = (-1e-7, old, s);
+            // Visit just the legal directions in the original order, down then up.
+            for k in usize::from(!lower)..1 + usize::from(raise) {
+                let (v, db) = if k == 1 {
+                    (old + 1, up)
+                } else {
+                    (old.wrapping_sub(1), down)
+                };
+                let z = pow[(v & 8191) as usize] * step;
+                let dn = (x - z) * (x - z) - (x - y) * (x - y);
+                let de = z * z - y * y;
+                let price = self.lambda * f32::from(db);
+                if NORMAL_WAVEFORM {
+                    if (db >= 0) & (de <= 0.) {
                         continue;
                     }
-                    let penalty = self.profile.penalty(&t.metric, energy);
-                    let next = State {
-                        noise,
-                        energy,
-                        d,
-                        penalty,
-                    };
-                    let change = next.delta(s, self.lp) + price;
-                    if change < best.0 {
-                        best = (change, v, next);
+                } else if (db >= 0) & ((de <= 0.) | (s.penalty == 0.)) & ((dn >= 0.) | normal) {
+                    if t.source.envelope == 0. {
+                        continue;
+                    }
+                    let offset = *bound
+                        .get_or_insert_with(|| self.profile.distortion(&t.metric, s.noise) - s.d);
+                    if offset + price >= best.0 {
+                        continue;
                     }
                 }
-                // The waveform offset vanishes after the first edit.
-                if best.1 != old {
-                    bound = Some(0.);
+                let noise = (s.noise + dn).max(0.);
+                let energy = (s.energy + de).max(0.);
+                let d = self.profile.distortion(&t.metric, noise);
+                // The new penalty is nonnegative. Even eliminating the
+                // old one must beat the best edit before evaluating log2.
+                if (d - s.d) - self.lp * s.penalty + price >= best.0 {
+                    continue;
                 }
-                pair[j] = best.1;
-                s = best.2;
+                let penalty = self.profile.penalty(&t.metric, energy);
+                let next = State {
+                    noise,
+                    energy,
+                    d,
+                    penalty,
+                };
+                let change = next.delta(s, self.lp) + price;
+                if change < best.0 {
+                    best = (change, v, next);
+                }
             }
+            // The waveform offset vanishes after the first edit.
+            if best.1 != old {
+                bound = Some(0.);
+            }
+            lines[i] = best.1;
+            s = best.2;
         }
         self.states[b] = s;
     }
@@ -411,11 +470,12 @@ impl Trial<'_> {
         let j = i - t.pos.start;
         let mut dn = 0.;
         let mut de = 0.;
-        for (lane, &x) in t.source.spectrum[j..j + N].iter().enumerate() {
-            if mask & (1 << (N - 1 - lane)) != 0 {
-                dn += v * (step - 2. * x.abs());
-                de += v * step;
-            }
+        // Align a pair to the high bits of the four-line count1 mask.
+        // Set bits must contribute to both sums in spectral order.
+        let xs = &t.source.spectrum[j..j + N];
+        for lane in active_lanes(mask << (4 - N)) {
+            dn += v * (step - 2. * xs[lane].abs());
+            de += v * step;
         }
         let old = self.states[b];
         let new = old.changed(t, self.profile, dn, de, true);
@@ -531,10 +591,8 @@ impl Trial<'_> {
                 // Update energy one line at a time. Fusing the subtraction
                 // matters near zero because envelope cost uses sqrt(energy).
                 let mut changed = 0u64;
-                for line in i..i + 4 {
-                    if self.q[line] == 0 {
-                        continue;
-                    }
+                for lane in active_lanes(mask) {
+                    let line = i + lane;
                     let b = self.bands[line] as usize;
                     let t = &self.tables[b];
                     let x = t.source.spectrum[line - t.pos.start].abs();
@@ -745,7 +803,7 @@ impl Frame {
         mode: Mode,
         limited: bool,
     ) -> (QuantizedFrame, huffman::Layouts) {
-        let price = out.log2_lambda;
+        let lambda = out.lambda;
         let mut p = Profile::new(self.config);
         let edges = self.config.band_edges(Block::Long);
         let mut layouts = huffman::Layouts::default();
@@ -755,15 +813,7 @@ impl Frame {
                 return;
             }
             p.side = mode == Mode::MidSide && i % 2 == 1;
-            layouts[i] = refine(
-                u,
-                layout,
-                &self.units[i],
-                selections,
-                &p,
-                price.exp2() as f32,
-                edges,
-            );
+            layouts[i] = refine(u, layout, &self.units[i], selections, &p, lambda, edges);
         });
         (frame, layouts)
     }
@@ -772,6 +822,117 @@ impl Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trim_visits_nonzero_lines_in_spectral_order() {
+        for mask in 0..16 {
+            let lines = [8, 4, 2, 1].map(|bit| u16::from(mask & bit != 0));
+            let expected = (0..4).filter(|&i| lines[i] != 0);
+            assert!(active_lanes(pattern(&lines)).eq(expected), "{mask:04b}");
+        }
+    }
+
+    #[test]
+    fn joint_edits_match_a_scalar_scan_for_whole_and_split_quads() {
+        use crate::{Channels, Config, quantize::Band};
+        let profile = Profile::new(Config::new(48000, Channels::Stereo, 80).unwrap());
+        let band = Band {
+            spectrum: vec![0.12, -0.5, 0.00001, 0.37, -0.91, 0.24],
+            mask: 0.2,
+            weight: 1.,
+            hole_cost: 3.,
+            envelope: 0.15,
+        };
+        let pos = band::Position {
+            start: 4,
+            band: 0,
+            short: false,
+            last: false,
+            seed: 1,
+        };
+        let tables = [Table::new(&band, pos, &profile).unwrap()];
+        let step = 0.3;
+        let old = State::new(&tables[0], &profile, 1., 0.7, true);
+        let trial = Trial {
+            tables: &tables,
+            profile: &profile,
+            bands: [0; 576],
+            factors: [(step, 1.); 39],
+            states: [old; 39],
+            selections: &[Selection::default()],
+            lambda: 0.1,
+            lp: profile.cap,
+            q: [0; 576],
+        };
+        for (start, width) in [(6, 4), (6, 2), (8, 2)] {
+            for fill in [false, true] {
+                let v = if fill { step } else { -step };
+                for mask in 1..1 << width {
+                    let mut dn = 0.;
+                    let mut de = 0.;
+                    for lane in 0..width {
+                        if mask & (1 << (width - 1 - lane)) != 0 {
+                            let x = band.spectrum[start + lane - pos.start];
+                            dn += v * (step - 2. * x.abs());
+                            de += v * step;
+                        }
+                    }
+                    let expected = old.changed(&tables[0], &profile, dn, de, true);
+                    let (delta, (b, got)) = if width == 4 {
+                        trial.segment::<4>(start, mask, fill)
+                    } else {
+                        trial.segment::<2>(start, mask, fill)
+                    };
+                    assert_eq!(b, 0);
+                    assert_eq!(got.noise.to_bits(), expected.noise.to_bits());
+                    assert_eq!(got.energy.to_bits(), expected.energy.to_bits());
+                    assert_eq!(delta.to_bits(), expected.delta(old, profile.cap).to_bits());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn second_lane_uses_the_accepted_first_lane_in_a_partial_band() {
+        use crate::{Channels, Config, quantize::Band};
+        let profile = Profile::new(Config::new(48000, Channels::Stereo, 320).unwrap());
+        let band = Band {
+            spectrum: vec![1., 1., 0.5, 1., 1., 1.],
+            mask: 1.,
+            weight: 1.,
+            hole_cost: 0.,
+            envelope: 0.,
+        };
+        let pos = band::Position {
+            start: 4,
+            band: 0,
+            short: false,
+            last: false,
+            seed: 1,
+        };
+        let tables = [Table::new(&band, pos, &profile).unwrap()];
+        let mut trial = Trial {
+            tables: &tables,
+            profile: &profile,
+            bands: [0; 576],
+            factors: [(1., 1.); 39],
+            states: [State::default(); 39],
+            selections: &[Selection::default()],
+            lambda: 0.45,
+            lp: profile.cap,
+            q: [1; 576],
+        };
+        trial.states[0] = State::new(&tables[0], &profile, 0.25, 6., true);
+        // Book 1 saves one bit for (1,1) -> (0,1) at unchanged noise.
+        // Dropping the second line now saves three bits. A stale first
+        // line would save only two, too little to cover the extra noise.
+        let extra = profile.distortion(&tables[0].metric, 1.25) - trial.states[0].d;
+        assert!(2. * trial.lambda < extra && extra < 3. * trial.lambda);
+        trial.pairs(6..8, 1);
+        assert_eq!(trial.q[4..10], [1, 1, 0, 0, 1, 1]);
+        assert_eq!(trial.states[0].noise, 1.25);
+        assert_eq!(trial.states[0].energy, 4.);
+    }
 
     #[test]
     fn scores_match_separate_sums_in_band_order() {
@@ -803,6 +964,94 @@ mod tests {
                     .map(|s| if fill { s } else { allowed ^ s })
                     .filter(|&m| m != 0 && (fill || m.count_ones() >= 2));
                 assert!(quad_edits(allowed, fill).eq(expected));
+            }
+        }
+    }
+
+    #[test]
+    fn reconstruction_checks_silence_in_full_groups_and_the_remainder() {
+        use crate::{Channels, Config, quantize::Band};
+        let profile = Profile::new(Config::new(48000, Channels::Stereo, 96).unwrap());
+        let pos = band::Position {
+            start: 0,
+            band: 0,
+            short: false,
+            last: false,
+            seed: 1,
+        };
+        for n in [2, 6, 8, 10, 12, 14, 16, 158, 192] {
+            let b = Band {
+                spectrum: vec![1.; n],
+                mask: 0.1,
+                weight: 1.,
+                hole_cost: 3.,
+                envelope: 0.,
+            };
+            let table = Table::new(&b, pos, &profile).unwrap();
+            let mut lines = vec![0; n];
+            let state = State::with_step(&table, &profile, &lines, 1.);
+            assert_eq!((state.noise, state.energy), (n as f32, 0.));
+            for i in 0..n {
+                lines[i] = -1;
+                let state = State::with_step(&table, &profile, &lines, 1.);
+                assert_eq!((state.noise, state.energy), ((n - 1) as f32, 1.));
+                lines[i] = 0;
+            }
+        }
+    }
+
+    #[test]
+    fn neighbor_scores_match_two_independent_reconstructions() {
+        use crate::{Channels, Config, quantize::Band};
+        let pos = band::Position {
+            start: 0,
+            band: 0,
+            short: false,
+            last: false,
+            seed: 1,
+        };
+        let mut p = Profile::new(Config::new(44100, Channels::Stereo, 96).unwrap());
+        let bits = |s: State| [s.noise, s.energy, s.d, s.penalty].map(f32::to_bits);
+        for n in [2, 4, 6, 8, 10, 14, 16, 158, 192] {
+            let zero = vec![0; n];
+            let mut last = zero.clone();
+            last[n - 1] = -1;
+            let mixed: Vec<_> = [8191, -8191, 0, 3, 1, -2, 15, 16, -14, 511]
+                .into_iter()
+                .cycle()
+                .take(n)
+                .collect();
+            for (side, envelope) in [(false, 0.), (true, 0.), (false, 0.25), (true, 0.25)] {
+                p.side = side;
+                let b = Band {
+                    spectrum: [0.1, -0.5, 1., -2., 0.25, 0.6, -0.375]
+                        .into_iter()
+                        .cycle()
+                        .take(n)
+                        .collect(),
+                    mask: 0.2,
+                    weight: 1.,
+                    hole_cost: 5.,
+                    envelope,
+                };
+                let t = Table::new(&b, pos, &p).unwrap();
+                for (a, b) in [
+                    (&zero, &mixed),
+                    (&last, &zero),
+                    (&mixed, &last),
+                    (&last, &mixed),
+                ] {
+                    for gap in [-4, -2, 2, 4] {
+                        let sa = factors(164).0;
+                        let sb = factors(164 + gap).0;
+                        let result = State::neighbors(&t, &p, (a, sa), (b, sb));
+                        let expected = [
+                            State::with_step(&t, &p, a, sa),
+                            State::with_step(&t, &p, b, sb),
+                        ];
+                        assert_eq!(result.map(bits), expected.map(bits));
+                    }
+                }
             }
         }
     }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-27. LGPL-2.0-or-later. See NOTICE.md.
 //! Huffman costs and coding decisions. Based on FLAME fq_band_bits and fq_huff_bits_ex, and
 //! LAME takehiro.c (Takehiro Tominaga). LGPL-2.0-or-later.
 use super::{Block, lengths::*};
@@ -646,7 +646,8 @@ pub(crate) fn layout(x: &[u16; 576], block: Block, bands: &[usize]) -> Layout {
             break;
         }
         let band = &x[lo..pair[1]];
-        if band.iter().all(|&q| q == 0) {
+        let (chunks, rest) = band.as_chunks::<8>();
+        if chunks.iter().all(|q| *q == [0; 8]) && rest.iter().all(|&q| q == 0) {
             start.get_or_insert(lo);
         } else if let Some(first) = start.take() {
             let split = (lo + band.iter().position(|&q| q != 0).unwrap()) & !1;

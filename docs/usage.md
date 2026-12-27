@@ -1,6 +1,6 @@
 # Encoding audio
 
-This guide covers Granule 0.5.1. See the guides for [0.4.2](https://github.com/djschilling/granule-mp3/blob/v0.4.2/docs/usage.md), [0.3.0](https://github.com/djschilling/granule-mp3/blob/v0.3.0/docs/usage.md) and [0.1.0](https://github.com/djschilling/granule-mp3/blob/v0.1.0/docs/usage.md) for earlier releases.
+This guide covers Granule 0.5.1 and clearly marked development features. See the guides for [0.4.2](https://github.com/djschilling/granule-mp3/blob/v0.4.2/docs/usage.md), [0.3.0](https://github.com/djschilling/granule-mp3/blob/v0.3.0/docs/usage.md) and [0.1.0](https://github.com/djschilling/granule-mp3/blob/v0.1.0/docs/usage.md) for earlier releases.
 
 The [browser demo](browser.md) offers a local alternative for WAV input with bitrate selection and gapless playback.
 
@@ -76,11 +76,23 @@ granule --stats-json --batch out one.wav two.rf64 2> results.jsonl
 granule --stats-json episode.wav - > episode.mp3 2> result.json
 ```
 
-Granule creates the directory if needed. Each input gets its own encoder and an MP3 named after the input stem. Jobs run in argument order. Options and tags apply to every recording. For a raw batch, all files must share the same PCM layout. Batch mode requires file paths and rejects `-`.
+Granule creates the directory if needed. Each input gets its own encoder and an MP3 named after the input stem. By default files run one at a time in argument order. Options and tags apply to every recording. For a raw batch, all files must share the same PCM layout. Batch mode requires file paths and rejects `-`.
 
 Duplicate destination paths in one command are rejected before encoding. Existing files are never overwritten. A failed job leaves successful outputs in place and the next job still runs. Any error makes the command exit with a nonzero status.
 
-**Thread selection.** The CLI chooses once per recording, including each file in a batch. It avoids starting workers for mono inputs up to 50 ms and stereo inputs up to 25 ms. Longer recordings use four threads. WAV and RF64 pipes carry a length in the header. Raw pipes of unknown length start in parallel immediately. Use `--serial` or `--parallel` to override the choice. Both statistics formats report the actual mode. The cutoffs are [measured heuristics](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/v0.5.0/README.md#short-recordings) and can vary in effectiveness by CPU and content.
+**Concurrent files (unreleased, planned for 0.6.0).** When building from this checkout, add `--jobs` to a batch command.
+
+```sh
+granule --batch mp3 --jobs auto interviews/*.wav
+granule --batch out --jobs 4 --serial --stats-json clips/*.wav 2> results.jsonl
+```
+
+- `--jobs 1` preserves the default. A positive integer sets an upper limit on concurrent files, capped by the available CPUs and the number of inputs. Use fewer jobs to limit memory and disk traffic.
+- `--jobs auto` favors one thread per file when many inputs share the CPU. If four threads fit per file, longer inputs can use the parallel encoder. When a large input would dominate a batch, Granule estimates work from file sizes, schedules larger files first and reserves four threads per active file. File size is only a hint, especially across different PCM formats.
+- `--serial` and `--parallel` select the encoder **per file**. With `--parallel --jobs auto`, Granule runs at most one file per four available CPUs, with a minimum of one file. An explicit `--jobs N --parallel` can start up to `4 × N` threads even if fewer CPUs are available.
+- Concurrent files can finish in any order. Progress lines include filenames. Statistics and errors stay in argument order, so a slow early file can delay later reports. Elapsed time in each record measures that file, excluding time spent waiting for a worker.
+
+**Thread selection.** With one job the CLI chooses once per recording. It avoids starting workers for mono inputs up to 50 ms and stereo inputs up to 25 ms. Longer recordings use four threads. WAV and RF64 pipes carry a length in the header. Raw pipes of unknown length start in parallel immediately. Use `--serial` or `--parallel` to override the choice. Both statistics formats report the actual mode. The cutoffs are [measured heuristics](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/v0.5.0/README.md#short-recordings) and can vary in effectiveness by CPU and content.
 
 **JSON statistics.** `--stats-json` writes one UTF-8 JSON object per input on stderr, in order. Use it separately from `--stats` and `--progress`. Each result includes `input`, `output` and `ok`. Failed jobs include an `error` message. Command-level errors can omit both paths. Paths that cannot be represented in UTF-8 use replacement characters.
 

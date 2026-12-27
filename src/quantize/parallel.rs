@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-27. LGPL-2.0-or-later. See NOTICE.md.
 //! Worker-local candidate calculation and ordered feedback for one stream.
 use super::{Buffers, Calibration, Config, Error, Frame, Unit, UnitTable, band, rate};
 use crate::reservoir::FrameBudget;
 use std::sync::mpsc::Receiver;
+
+// Limit optional speculation to step zero and 24 nonzero steps.
+pub(super) const HINT_PREFIX: usize = 25;
 
 pub(crate) enum Precomputed {
     Complete(Frame),
@@ -39,6 +42,8 @@ pub(crate) struct Builder {
     sampling: Receiver<Sampling>,
     // Each builder receives one ordered price per job after warmup.
     deferred_prices: usize,
+    // A work estimate only. The solver supplies the actual price in order.
+    last_cutoff: f32,
     profile: band::Profile,
     waveforms: Vec<[f32; band::PREFIX]>,
 }
@@ -49,6 +54,7 @@ impl Builder {
             config,
             sampling,
             deferred_prices: 0,
+            last_cutoff: f32::INFINITY,
             profile: band::Profile::new(config),
             waveforms: vec![[0.; band::PREFIX]; 2 * config.channels().count() * 39],
         }
@@ -95,11 +101,13 @@ impl Builder {
                 break;
             }
             for t in &mut unit.bands {
-                // Only a band with a hole penalty must go past step zero.
-                // For the others the actual price often rules out all work.
-                // During startup the solver would have to do any deferred work.
+                // Startup leaves deferred work to the solver. Afterwards,
+                // prioritize bands that must go past zero, then use this
+                // worker's last cutoff to anticipate other active bands.
                 if startup || t.metric.penalty != 0. {
                     t.precompute(profile, &mut self.waveforms[ahead]);
+                } else if t.zero_distortion() >= self.last_cutoff {
+                    t.precompute(profile, &mut self.waveforms[ahead][..HINT_PREFIX]);
                 }
                 ahead += 1;
             }
@@ -116,10 +124,12 @@ impl Builder {
             // The solver has stopped and no longer needs this frame.
             return Ok(None);
         };
+        // Recheck every band, including those skipped by the hint.
+        self.last_cutoff = cutoff(params.calibration.center);
         apply_price(
             &mut tables,
             &self.waveforms[..ahead],
-            params.calibration.center,
+            self.last_cutoff,
             profile,
         );
         // The arriving frame's padding and center are already final.
@@ -142,13 +152,16 @@ impl Builder {
     }
 }
 
+fn cutoff(center: f64) -> f32 {
+    (center - 3.).exp2() as f32
+}
+
 fn apply_price(
     tables: &mut [UnitTable],
     prefix: &[[f32; band::PREFIX]],
-    center: f64,
+    price: f32,
     profile: &band::Profile,
 ) {
-    let price = (center - 3.).exp2() as f32;
     let mut bands = tables.iter_mut().flat_map(|u| &mut u.bands);
     for (row, band) in prefix.iter().zip(&mut bands) {
         band.select_depth(price, row, profile);
@@ -173,7 +186,7 @@ impl Precomputed {
                 apply_price(
                     &mut early.tables,
                     &early.waveforms,
-                    calibration.center,
+                    cutoff(calibration.center),
                     &profile,
                 );
                 (early.tables, None)

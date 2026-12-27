@@ -124,19 +124,40 @@ fn reused_row_matches_independent_step_prices() {
     let mut row = Row::EMPTY;
     let mut variants = false;
     let mut dense = false;
-    for amp in [1., 0., 0.001, 12.] {
+    // Alternate capped and uncapped bands on the same row. The empty
+    // band must also reset the suffix after a long, multi-option table.
+    for (amp, hole_cost) in [
+        (1., 3.),
+        (0., 3.),
+        (0.001, 3.),
+        (12., 3.),
+        (12., 0.),
+        (1., 3.),
+    ] {
         let b = Band {
             spectrum: (0..158).map(|i| amp * (i as f32 - 40.)).collect(),
             mask: 1e-6,
             weight: 1.,
-            hole_cost: 3.,
+            hole_cost,
             envelope: 0.5,
         };
         let mut table = Table::new(&b, pos, &p).unwrap();
         for floor in [1e4, 1e-12] {
             table.extend(floor, &p);
-            for lambda in [0.001, 1e10, p.cap.next_down(), p.cap, p.cap.next_up(), 0.01] {
+            for lambda in [
+                0.,
+                0.001,
+                1e10,
+                p.cap.next_down(),
+                p.cap,
+                p.cap.next_up(),
+                0.01,
+            ] {
                 row.price(&table, lambda);
+                assert_eq!(row.option(0, table.candidates().len()), 0);
+                if table.active == 1 {
+                    assert_eq!(row.suffix, 1);
+                }
                 dense |= row.suffix < row.active;
                 for k in row.suffix..row.active {
                     let step = table.step(k).unwrap();

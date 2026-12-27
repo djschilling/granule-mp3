@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-27. LGPL-2.0-or-later. See NOTICE.md.
 // Adapted from fq_set_lambda, fqi_search and fq_realize. LGPL-2.0-or-later.
 use super::{
     Block, Error, Frame, UnitTable,
@@ -101,10 +101,12 @@ fn min_cost(a: f32, b: f32) -> f32 {
 }
 
 impl Row {
+    // price_inner writes the suffix before any option lookup. An all-zero
+    // initializer lets LLVM clear all 39 rows in one operation per probe.
     const EMPTY: Self = Self {
         zero: 0,
         active: 0,
-        suffix: 1,
+        suffix: 0,
         costs: [0.; MAX_STEPS],
         options: [0; MAX_STEPS],
         optimum: None,
@@ -637,6 +639,8 @@ impl TrialUnit {
 // Coarse probes use only estimated_bits. Defer the exact region search
 // until a probe is selected, then pass that same layout straight to RDOQ.
 pub(super) struct TrialFrame {
+    // Keep the exact rounded price used to select these units for RDOQ.
+    pub lambda: f32,
     pub units: Vec<TrialUnit>,
     pub distortion: f32,
     pub log2_lambda: f64,
@@ -675,6 +679,7 @@ impl Frame {
         Ok(self.trial_at(log2_lambda)?.count(self, |_, _, _, _| {}))
     }
 
+    #[inline(never)]
     pub(super) fn trial_at(&self, log2_lambda: f64) -> Result<TrialFrame, Error> {
         if !(-100.0..=100.0).contains(&log2_lambda) {
             return Err(Error::Parameters);
@@ -687,6 +692,7 @@ impl Frame {
             .map(|u| select(u, lambda, &mut scratch))
             .collect();
         Ok(TrialFrame {
+            lambda,
             distortion: units.iter().map(|u| u.distortion).sum(),
             units,
             log2_lambda,

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Run independent files concurrently with `--batch DIR --jobs auto` or set a limit with `--jobs N`. The default remains one file at a time. JSON results stay in input order.
+- Simplify gain search initialization and let parallel encoding workers prepare more quantization steps while waiting for the next price. MP3 output remains byte-identical to 0.5.1 on the tested target.
+- Speed up final quantization by checking reservoir costs directly on ordered curves, skipping identical rejected edits and checking silent coefficients in groups of eight.
+- Scan coefficient pairs in spectral order in one loop and reuse the Huffman count1 mask to skip zero lines when trimming high frequencies.
+- Visit only the affected lines in joint count1 edits, check silent bands eight lines at a time, reuse the selected bit price and skip redundant refinement probes.
+- Let the two parallel band workers use their previous price to prepare likely candidates earlier. Each frame still uses its exact price and the same output order.
+- Reuse rejected high-frequency edits when testing the next band and precompute the shortest compatible scalefactor codes for final quantization.
+- Score the current band and its first changed scalefactor neighbor together while preserving the original floating-point accumulation order.
+
 ## 0.5.1
 
 Granule 0.5.1 fixes an encoding failure after very quiet passages. If a recording failed with `invalid frame size, price or calibration`, retry it with this version. The fix applies to the Rust library, CLI, browser demo and npm package.

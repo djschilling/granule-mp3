@@ -272,7 +272,9 @@ fn sparse_high_pairs_skip_zero_bands_and_keep_quad_alignment() {
         let bands = crate::Config::new(hz, crate::Channels::Stereo, 80)
             .unwrap()
             .band_edges(Block::Long);
-        for high in [301, 302, 405, 512, 573, 575] {
+        // Include the six trailing lines after a multiple of eight in the
+        // 54-line bands at both sample rates.
+        for high in [301, 302, 323, 324, 329, 335, 336, 341, 405, 512, 573, 575] {
             let mut x = [0; 576];
             x[high] = 1;
             let split = high & !1;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-2.0-or-later
-"""Compare streaming executables against the 0.4.2 corpus on macOS or Linux."""
+"""Compare streaming executables against the pinned FLAME corpus on macOS or Linux."""
 import argparse
 import csv
 from hashlib import sha256
@@ -59,7 +59,7 @@ def long_pauses(folder, temp):
 
 def benchmark(args, temp, writer):
     programs = [("flame", "C", args.flame, [])]
-    for name, path in [("v042", args.baseline), *args.variant]:
+    for name, path in [(args.baseline_name, args.baseline), *args.variant]:
         for mode, flags in [("serial", ["--serial"]), ("parallel", [])]:
             programs.append((name, mode, path, flags))
     count = len(programs)
@@ -97,6 +97,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pcm", type=Path)
     parser.add_argument("baseline", type=Path)
+    parser.add_argument("--baseline-name", default="v042", help="Build label for the Rust baseline")
     parser.add_argument("flame", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--variant", nargs=2, metavar=("NAME", "BINARY"), action="append", required=True)

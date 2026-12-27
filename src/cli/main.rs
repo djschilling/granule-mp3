@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
 //! Encode WAV files and raw PCM streams using the Granule library.
 
+mod batch;
 mod stats;
 mod stream;
 mod tags;
@@ -29,13 +30,15 @@ Use - for standard input or output. Existing files are never overwritten.
 RIFF and RF64 WAV input supports 16/24-bit PCM or 32-bit float, mono or stereo, from 44100 Hz.
 Higher rates are downsampled to 44100 or 48000 Hz.
 Short inputs use one thread by default (up to 50 ms mono or 25 ms stereo).
-Longer inputs and streams of unknown length use four threads.
+Longer inputs normally use four threads unless multiple files share the CPU.
 
 Options:
   -b, --bitrate KBPS   Total bitrate in kbit/s [default: 96]
-      --serial         Always use one thread
-      --parallel       Always use four threads
-      --batch DIR      Encode files in order to DIR/<stem>.mp3, continuing on errors
+      --serial         Use one thread per file
+      --parallel       Use four threads per file
+      --batch DIR      Encode to DIR/<stem>.mp3, continuing on errors
+      --jobs N|auto    Concurrent batch files (default: 1, at most available CPUs)
+                       Results are reported in input order
       --raw            Read raw interleaved little-endian PCM
       --format FORMAT  Raw samples: s16le (default), s24le or f32le
       --rate HZ        Raw input sample rate (at least 44100)
@@ -68,7 +71,7 @@ Options:
 
 Examples:
   granule -b 128 input.wav output.mp3
-  granule --batch mp3 --stats-json first.wav second.wav
+  granule --batch mp3 --jobs auto --stats-json first.wav second.wav
   granule --raw --rate 48000 --channels 1 -b 64 - - < voice.pcm > voice.mp3
 
 Licensed under LGPL-2.0-or-later. Includes code adapted from FLAME and LAME.
@@ -122,7 +125,7 @@ struct Options {
     gapless: bool,
     tags: tags::TagOptions,
     bitrate: u16,
-    force_serial: Option<bool>,
+    plan: batch::Plan,
 }
 
 fn number(args: &mut impl Iterator<Item = OsString>, name: &str) -> Result<u32> {
@@ -139,6 +142,7 @@ fn parse() -> Result<Option<Options>> {
     }
     let mut paths = Vec::new();
     let mut batch = None;
+    let mut concurrency = None;
     let mut json = false;
     let mut raw = false;
     let mut force_serial = None;
@@ -180,6 +184,12 @@ fn parse() -> Result<Option<Options>> {
             Some("--progress") => progress = true,
             Some("--stats") => stats = true,
             Some("--stats-json") => json = true,
+            Some("--jobs") => {
+                if concurrency.is_some() {
+                    return Err("expected only one --jobs option".into());
+                }
+                concurrency = Some(batch::Jobs::parse(args.next())?);
+            }
             Some("--batch") => {
                 if batch.is_some() {
                     return Err("expected only one --batch directory".into());
@@ -224,17 +234,25 @@ fn parse() -> Result<Option<Options>> {
         (true, _, _) => return Err("--raw requires --rate and --channels".into()),
         _ => return Err("--rate, --channels and --format require --raw".into()),
     };
+    if concurrency.is_some() && batch.is_none() {
+        return Err("--jobs requires --batch".into());
+    }
+    let batch_mode = batch.is_some();
+    let jobs = jobs(paths, batch)?;
+    let plan = concurrency
+        .unwrap_or(batch::Jobs::Limit(1))
+        .plan(&jobs, force_serial);
     Ok(Some(Options {
         progress,
         stats,
         json,
         gapless,
         tags,
-        batch: batch.is_some(),
-        jobs: jobs(paths, batch)?,
+        batch: batch_mode,
+        jobs,
         raw,
         bitrate,
-        force_serial,
+        plan,
     }))
 }
 
@@ -266,6 +284,7 @@ fn encode_one(opts: &Options, job: &Job) -> Result<Stats> {
     }
     let total = len.map(|bytes| bytes / stride);
     let serial = opts
+        .plan
         .force_serial
         .unwrap_or_else(|| total.is_some_and(|n| !config.prefers_parallel(n)));
     let needs_end_time = opts.tags.has_chapters() && total.is_none();
@@ -296,13 +315,20 @@ fn encode_one(opts: &Options, job: &Job) -> Result<Stats> {
         let result = stream::encode(config, serial, format, &mut audio, out, |n| {
             if opts.progress && last.elapsed() >= Duration::from_millis(200) {
                 let seconds = n as f64 / f64::from(hz);
+                let progress = |message: std::fmt::Arguments<'_>| {
+                    if opts.plan.workers > 1 {
+                        eprintln!("{}: {message}", job.input.display());
+                    } else {
+                        eprint!("\r{message}");
+                    }
+                };
                 if let Some(total) = total {
-                    eprint!(
-                        "\rEncoding {:3.0}% ({seconds:.1} s)",
+                    progress(format_args!(
+                        "Encoding {:3.0}% ({seconds:.1} s)",
                         (100. * n as f64 / total as f64).min(99.)
-                    );
+                    ));
                 } else {
-                    eprint!("\rEncoding {seconds:.1} s");
+                    progress(format_args!("Encoding {seconds:.1} s"));
                 }
                 last = Instant::now();
             }
@@ -341,7 +367,11 @@ fn encode_one(opts: &Options, job: &Job) -> Result<Stats> {
     };
     let seconds = samples as f64 / f64::from(hz);
     if opts.progress {
-        eprintln!("\rEncoded 100% ({seconds:.2} s)     ");
+        if opts.plan.workers > 1 {
+            eprintln!("{}: Encoded 100% ({seconds:.2} s)", job.input.display());
+        } else {
+            eprintln!("\rEncoded 100% ({seconds:.2} s)     ");
+        }
     }
     Ok(Stats {
         config,
@@ -354,28 +384,40 @@ fn encode_one(opts: &Options, job: &Job) -> Result<Stats> {
 
 fn run(opts: Options) -> ExitCode {
     let mut status = ExitCode::SUCCESS;
-    for job in &opts.jobs {
-        if opts.batch && (opts.progress || opts.stats) {
-            eprintln!("{} -> {}", job.input.display(), job.output.display());
-        }
-        match encode_one(&opts, job) {
-            Ok(stats) => {
-                if opts.stats || opts.json {
-                    stats.print(job, opts.json);
+    batch::run(
+        &opts.plan,
+        opts.jobs.len(),
+        |i| {
+            let job = &opts.jobs[i];
+            if opts.batch && opts.plan.workers == 1 && (opts.progress || opts.stats) {
+                eprintln!("{} -> {}", job.input.display(), job.output.display());
+            }
+            encode_one(&opts, job).map_err(|error| error.to_string())
+        },
+        |i, result| {
+            let job = &opts.jobs[i];
+            if opts.plan.workers > 1 && opts.stats {
+                eprintln!("{} -> {}", job.input.display(), job.output.display());
+            }
+            match result {
+                Ok(stats) => {
+                    if opts.stats || opts.json {
+                        stats.print(job, opts.json);
+                    }
+                }
+                Err(error) => {
+                    status = ExitCode::FAILURE;
+                    if opts.json {
+                        stats::error(Some(job), &error);
+                    } else if opts.batch {
+                        eprintln!("granule: {}: {error}", job.input.display());
+                    } else {
+                        eprintln!("granule: {error}");
+                    }
                 }
             }
-            Err(error) => {
-                status = ExitCode::FAILURE;
-                if opts.json {
-                    stats::error(Some(job), &error.to_string());
-                } else if opts.batch {
-                    eprintln!("granule: {}: {error}", job.input.display());
-                } else {
-                    eprintln!("granule: {error}");
-                }
-            }
-        }
-    }
+        },
+    );
     status
 }
 

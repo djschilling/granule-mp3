@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-27. LGPL-2.0-or-later. See NOTICE.md.
 // Two-stage price search adapted from FLAME fq_frame_solve, LGPL-2.0-or-later.
 use super::{Error, Frame, QuantizedFrame, huffman::Layouts, polish::polish};
 use crate::{planner::Plan, stereo::Mode};
@@ -33,6 +33,13 @@ impl Budget<'_> {
     fn value(self, bits: usize) -> f32 {
         self.future[((self.available - bits) / 8).min(self.cap())]
     }
+    // A rejected probe can land across the target, making the next
+    // price identical. Retry it only if deepen() can extend the tables.
+    fn flat_retry(self, price: f64, bits: usize, previous: f64, floor: f64) -> Option<f64> {
+        let next = price + if bits > self.target { -0.125 } else { 0.125 };
+        (next != previous || next < floor).then_some(next)
+    }
+
     // Finite differences of the future distortion per bit. One-sided at
     // either boundary, centered around interior reservoir states.
     fn slope(self, r: usize) -> f64 {
@@ -347,14 +354,7 @@ impl Solver {
                 // A flat interior segment gives no marginal price. Probe
                 // the other direction if the first trial did not improve.
                 if pass == 0 && left > 0 && left < budget.cap() && slope <= 1e-20 {
-                    probe = Some(
-                        price
-                            + if trial.bits > budget.target {
-                                -0.125
-                            } else {
-                                0.125
-                            },
-                    );
+                    probe = budget.flat_retry(price, trial.bits, p, frame.floor);
                 } else {
                     break;
                 }
@@ -380,6 +380,27 @@ mod tests {
         quantize::{Block, Calibration, Unit},
         reservoir::Reservoir,
     };
+
+    #[test]
+    fn flat_retry_skips_only_a_rejected_price_at_unchanged_depth() {
+        let budget = Budget {
+            available: 240,
+            target: 200,
+            future: &[1.; 8],
+        };
+        let price = -12.;
+        let low = price - 0.125;
+        let high = price + 0.125;
+        for (bits, next, other) in [(199, high, low), (200, high, low), (201, low, high)] {
+            assert_eq!(budget.flat_retry(price, bits, next, next), None);
+            assert_eq!(budget.flat_retry(price, bits, next, next - 2.), None);
+            assert_eq!(
+                budget.flat_retry(price, bits, next, next.next_up()),
+                Some(next)
+            );
+            assert_eq!(budget.flat_retry(price, bits, other, next), Some(next));
+        }
+    }
 
     #[test]
     fn empty_frame_keeps_first_price_and_solver_state() {
