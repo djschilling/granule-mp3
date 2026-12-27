@@ -100,6 +100,29 @@ fn parallel_matches_serial_across_feedback_and_flush_boundaries() {
 }
 
 #[test]
+fn near_silence_followed_by_louder_audio_survives_streaming() {
+    let config = Config::new(48000, Mono, 40).unwrap();
+    // At this level a 100 Hz tone drove the sampling center below -64
+    // within the first dozen frames. Keep the low bits of the float input.
+    let pcm: Vec<f32> = (0..80 * N)
+        .map(|i| {
+            let amplitude = if i < 64 * N { 1.0 / 1048576.0 } else { 0.25 };
+            (amplitude * (std::f64::consts::TAU * i as f64 / 480.0).sin()) as f32
+        })
+        .collect();
+    let expected = granule_mp3::encode_f32(&pcm, config).unwrap();
+    assert_eq!(inspect(config, &expected).unwrap().frames, 81);
+
+    let mut parallel = Encoder::parallel(config).unwrap();
+    let mut actual = Vec::new();
+    for chunk in pcm.chunks(401) {
+        parallel.push_f32(chunk, &mut actual).unwrap();
+    }
+    parallel.finish(&mut actual).unwrap();
+    assert!(actual == expected);
+}
+
+#[test]
 fn parallel_resumes_after_pauses_that_span_the_lookahead() {
     let config = Config::new(44100, Stereo, 80).unwrap();
     let mut pcm = vec![0i16; 2 * N * (4 * DEFAULT_LOOKAHEAD + 3)];

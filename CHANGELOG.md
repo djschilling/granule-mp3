@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1
+
+Granule 0.5.1 fixes an encoding failure after very quiet passages. If a recording failed with `invalid frame size, price or calibration`, retry it with this version. The fix applies to the Rust library, CLI, browser demo and npm package.
+
+- Keep the starting value for the next frame's quantization search within its accepted range. Thanks to [BashfulBits for the FLAME investigation and test case](https://github.com/marcoarment/flame/pull/9).
+- Verify the original recording at all ten mono bitrates and add regression tests for quiet audio followed by louder sound. The serial and parallel encoders matched 0.5.0 byte for byte across all 48 CBR profiles and 29 additional test cases.
+
+[CLI and source downloads](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.1) · [crates.io](https://crates.io/crates/granule-mp3/0.5.1) · [npm](https://www.npmjs.com/package/granule-mp3/v/0.5.1) · [Rust API](https://docs.rs/granule-mp3/0.5.1/granule_mp3/)
+
 ## 0.5.0
 
 Released on 2026-12-22 · [CLI and source downloads](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.0) · [crates.io](https://crates.io/crates/granule-mp3/0.5.0) · [npm](https://www.npmjs.com/package/granule-mp3/v/0.5.0) · [Rust API](https://docs.rs/granule-mp3/0.5.0/granule_mp3/)

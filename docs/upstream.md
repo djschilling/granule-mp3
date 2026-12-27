@@ -4,6 +4,8 @@ Granule is an independent Rust port of [FLAME at 7f495df](https://github.com/mar
 
 ## Source correspondence
 
+The [0.5.1 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.1) pairs the six CLI builds with `granule-0.5.1-source.tar.gz` and `SHA256SUMS`. The [npm archive](https://www.npmjs.com/package/granule-mp3/v/0.5.1) includes the matching Rust and WebAssembly sources. The fix for quiet passages is in Rust. The pinned C reference is unchanged.
+
 The [0.5.0 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.0) includes `granule-0.5.0-source.tar.gz` and `SHA256SUMS`. Each CLI archive identifies its source revision in `BUILD.txt`. The [npm package](https://www.npmjs.com/package/granule-mp3/v/0.5.0) includes the source for its WebAssembly module in `source.tar.gz`. The [browser demo](browser.md) provides its own matching source archive because it is deployed from `main`.
 
 All six 0.5.0 binaries use [commit e9e5e48](https://github.com/djschilling/granule-mp3/commit/e9e5e48c85f0a3b789c510d988a4b22fe55ab971). The Apple Silicon binary was built locally with rustc 1.100.0 because the hosted macOS ARM64 runner was unavailable. The five other binaries came from the [tag build](https://github.com/djschilling/granule-mp3/actions/runs/51106283144) with rustc 1.100.1. The pending workflow was stopped after those five jobs passed. The release was assembled with `scripts/package.py`. The [Windows installation tests](https://github.com/djschilling/granule-mp3/actions/runs/51108903729) used the published ZIP files.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-18. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-27. LGPL-2.0-or-later. See NOTICE.md.
 //! MPEG-1 spectral quantization and FLAME rate-distortion estimation.
 //! Adapted from FLAME flame_quant.h and LAME quantize_pvt.c, LGPL-2.0-or-later.
 //! Input is the psychoacoustic model's weighted, reordered MDCT spectrum.
@@ -64,7 +64,7 @@ pub struct Unit {
 /// Calibration available before quantization. The initial values match FLAME.
 #[derive(Debug, Clone, Copy)]
 pub struct Calibration {
-    /// Starting log2(lambda) for sampling the next frame.
+    /// Starting log2(lambda) for sampling the next frame, in [-64, 64].
     pub center: f64,
     /// Correction factor for estimated bit counts.
     pub bit_scale: f32,
@@ -282,7 +282,7 @@ impl Frame {
             || budget.capacity_bytes > crate::reservoir::MAX_BYTES
             || !(main..=main + 8 * budget.capacity_bytes).contains(&budget.available_bits)
             || !budget.available_bits.is_multiple_of(8)
-            || !(-64.0..=64.0).contains(&calibration.center)
+            || !(Calibration::MIN_CENTER..=Calibration::MAX_CENTER).contains(&calibration.center)
             || !(0.01..=10.0).contains(&calibration.bit_scale)
             || !(0.01..=10.0).contains(&calibration.distortion_scale)
         {

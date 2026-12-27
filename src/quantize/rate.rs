@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Rust port of FLAME/LAME, modified 2026-12-22. LGPL-2.0-or-later. See NOTICE.md.
+// Rust port of FLAME/LAME, modified 2026-12-27. LGPL-2.0-or-later. See NOTICE.md.
 // Adapted from fq_proxy_frame_batch and fq_frame_points. LGPL-2.0-or-later.
 use super::{Calibration, Curve, Error, UnitTable, band::Profile};
 use crate::planner::Point;
@@ -34,6 +34,9 @@ fn proxy_inner(units: &[UnitTable], price: f64) -> (usize, f32) {
 }
 
 impl Calibration {
+    pub(super) const MIN_CENTER: f64 = -64.;
+    pub(super) const MAX_CENTER: f64 = 64.;
+
     /// Update the running cost ratios when a frame leaves the lookahead queue.
     /// The sampling center is advanced independently at analysis time.
     pub fn observe(&mut self, frame: &super::Frame, result: &super::QuantizedFrame) {
@@ -317,6 +320,9 @@ pub(super) fn sample(
         center = prices[0];
     }
     let curve = Curve::new(&points).map_err(|_| Error::Curve)?;
+    // Near silence can move the search below the next frame's valid range.
+    // Bound only the feedback, preserving this frame's prices and curve.
+    let center = center.clamp(Calibration::MIN_CENTER, Calibration::MAX_CENTER);
     Ok((curve, prices, center, floor))
 }
 
@@ -330,6 +336,30 @@ mod tests {
             band::{Position, Table},
         },
     };
+
+    #[test]
+    fn near_silence_bounds_only_the_next_sampling_center() {
+        let profile = Profile::new(Config::new(48000, Channels::Mono, 40).unwrap());
+        // The lowest price gives a better estimate but still fits the budget.
+        let mut preview = Totals {
+            rate: [60; LANES],
+            error: [2.; LANES],
+        };
+        preview.rate[UP + DOWN - 1] = 500;
+        preview.error[UP + DOWN - 1] = 1.;
+        for (center, expected) in [(-60.5, -63.5), (-61., -64.), (-62., -64.), (-64., -64.)] {
+            let cal = Calibration {
+                center,
+                bit_scale: 1.,
+                distortion_scale: 1.,
+            };
+            let (_, prices, next, floor) =
+                sample(&mut [], 792, 1024, cal, &profile, Some(&preview)).unwrap();
+            assert_eq!(prices, [center - 3., center - 2.5]);
+            assert_eq!(floor, center - 3.);
+            assert_eq!(next, expected);
+        }
+    }
 
     #[test]
     fn ninth_upward_probe_is_invalidated_by_deeper_tables() {

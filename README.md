@@ -23,7 +23,7 @@ Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/
 | Library in a Rust project | `cargo add granule-mp3` |
 | [JavaScript and TypeScript](docs/browser.md#use-the-npm-package) in browsers and Node.js 22+ | `npm install granule-mp3` |
 
-[Granule 0.5.0](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.0) includes prebuilt binaries for macOS, Linux and Windows on ARM64 and x86-64. Homebrew downloads the matching binary on macOS and Linux. See the [usage guide](docs/usage.md#install-the-cli) to verify a download or install on Windows.
+[Granule 0.5.1](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.1) includes prebuilt binaries for macOS, Linux and Windows on ARM64 and x86-64. Homebrew downloads the matching binary on macOS and Linux. See the [usage guide](docs/usage.md#install-the-cli) to verify a download or install on Windows.
 
 Building from [crates.io](https://crates.io/crates/granule-mp3) requires Rust 1.91 or later. For existing Rust projects, update the dependency to `granule-mp3 = "0.5"`. Upgrading from 0.1.0? See the [migration note](CHANGELOG.md#030) for the new error variant.
 
@@ -72,7 +72,7 @@ Pass complete left/right pairs for stereo. Keep one encoder per recording and al
 
 The [Rust API](docs/usage.md#rust-api-additions) also supports `encode(&pcm, config)`, direct output to `std::io::Write`, separate stereo channels, a WAV reader and output buffer bounds.
 
-See the [WAV](https://github.com/djschilling/granule-mp3/blob/v0.5.0/examples/encode_wav.rs) and [PCM streaming](https://github.com/djschilling/granule-mp3/blob/v0.5.0/examples/streaming.rs) examples for complete programs.
+See the [WAV](https://github.com/djschilling/granule-mp3/blob/v0.5.1/examples/encode_wav.rs) and [PCM streaming](https://github.com/djschilling/granule-mp3/blob/v0.5.1/examples/streaming.rs) examples for complete programs.
 
 ## Encode a WAV file in JavaScript
 
@@ -84,7 +84,7 @@ import { encodeWav } from 'granule-mp3';
 const mp3 = await encodeWav(file, { kbps: 96 });
 ```
 
-The result is an MP3 Blob. For streaming output and details on serving the WASM file, see the [package guide](https://github.com/djschilling/granule-mp3/blob/v0.5.0/npm/README.md).
+The result is an MP3 Blob. For streaming output and details on serving the WASM file, see the [package guide](https://github.com/djschilling/granule-mp3/blob/v0.5.1/npm/README.md).
 
 The [PCM streaming API](docs/browser.md#streaming-pcm) accepts live `Int16Array`, `Float32Array` and Web Audio `AudioBuffer` blocks. The demo uses it to [record from your microphone](docs/browser.md#record-from-the-microphone) and export an MP3 locally.
 

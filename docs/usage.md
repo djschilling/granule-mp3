@@ -1,6 +1,6 @@
 # Encoding audio
 
-This guide covers Granule 0.5.0. See the guides for [0.4.2](https://github.com/djschilling/granule-mp3/blob/v0.4.2/docs/usage.md), [0.3.0](https://github.com/djschilling/granule-mp3/blob/v0.3.0/docs/usage.md) and [0.1.0](https://github.com/djschilling/granule-mp3/blob/v0.1.0/docs/usage.md) for earlier releases.
+This guide covers Granule 0.5.1. See the guides for [0.4.2](https://github.com/djschilling/granule-mp3/blob/v0.4.2/docs/usage.md), [0.3.0](https://github.com/djschilling/granule-mp3/blob/v0.3.0/docs/usage.md) and [0.1.0](https://github.com/djschilling/granule-mp3/blob/v0.1.0/docs/usage.md) for earlier releases.
 
 The [browser demo](browser.md) offers a local alternative for WAV input with bitrate selection and gapless playback.
 
@@ -252,7 +252,7 @@ fn record_stereo<W: Write>(blocks: impl Iterator<Item = (Vec<f32>, Vec<f32>)>, o
 
 Always check the result of `finish()`. It drains pending audio, flushes the destination and returns it. Dropping the adapter skips finalization. Invalid PCM is rejected before the block is consumed. Encoding failures are wrapped in `io::Error` and destination errors pass through. Discard the stream after either failure, even if the destination accepted only a few bytes.
 
-For WAV input, start with `wav::Reader::new(input)?` on any `Read` source. Use `Config::for_input(reader.sample_rate(), reader.channels(), kbps)?` and pass each block returned by `read_samples` to `push_f32`. The reader returns the total number of interleaved values written. Zero marks the end of the data chunk. See the [WAV example](https://github.com/djschilling/granule-mp3/blob/v0.5.0/examples/encode_wav.rs).
+For WAV input, start with `wav::Reader::new(input)?` on any `Read` source. Use `Config::for_input(reader.sample_rate(), reader.channels(), kbps)?` and pass each block returned by `read_samples` to `push_f32`. The reader returns the total number of interleaved values written. Zero marks the end of the data chunk. See the [WAV example](https://github.com/djschilling/granule-mp3/blob/v0.5.1/examples/encode_wav.rs).
 
 #### Reserving output space
 
@@ -277,7 +277,7 @@ fn encode_blocks(blocks: &[Vec<i16>]) -> Result<Vec<u8>, Box<dyn std::error::Err
 
 ## Run the examples from source
 
-Extract `granule-0.5.0-source.tar.gz` from [the 0.5.0 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.0). Run these commands from the directory containing `Cargo.toml` with your own input files. The streaming example expects 48 kHz mono PCM in signed 16-bit little-endian format.
+Extract `granule-0.5.1-source.tar.gz` from [the 0.5.1 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.1). Run these commands from the directory containing `Cargo.toml` with your own input files. The streaming example expects 48 kHz mono PCM in signed 16-bit little-endian format.
 
 ```sh
 cargo run --release --locked --example encode_wav -- episode.wav > episode.mp3

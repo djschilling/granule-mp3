@@ -13,6 +13,7 @@ The software comes without warranty, including any implied warranty of merchanta
 ## Source and changes
 
 - [FLAME at revision 7f495df](https://github.com/marcoarment/flame/tree/7f495df1fab3872e51bdd28ddcdc6dec3a5777c1) contains Forecast's modifications to [LAME](https://lame.sourceforge.io/), based on LAME 4.1 beta 1, SVN revision 7153. The [FLAME license declaration](https://github.com/marcoarment/flame/blob/7f495df1fab3872e51bdd28ddcdc6dec3a5777c1/README.md#license) covers the LAME library and FLAME modifications.
+- On 2026-12-27 the Granule contributors bounded the Rust quantizer's feedback for very quiet audio, following [BashfulBits' FLAME investigation](https://github.com/marcoarment/flame/pull/9).
 - On 2026-12-21 the Granule contributors adapted [BashfulBits' Huffman search fix](https://github.com/marcoarment/flame/pull/5) and optimized integer-ratio resampling in Rust, taking inspiration from [sayrer's FLAME performance work](https://github.com/marcoarment/flame/pull/1).
 - On 2026-12-19 the Granule contributors added CPU feature detection and specialized builds of the same Rust arithmetic for x86-64. The dispatcher checks AVX2 and FMA before entering the accelerated routines.
 - On 2026-12-18 the Granule contributors adapted the C encoder to safe Rust, including input resampling, the filterbank, MDCT, psychoacoustics, stereo processing, reservoir, planning, quantization, Huffman tables and bitstream writer. The port changes data layout, numerical kernels, memory reuse and scheduling. It adds Rust streaming and parallel interfaces.

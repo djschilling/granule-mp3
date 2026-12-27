@@ -70,7 +70,7 @@ export async function encodeTo(file, writable, signal) {
 }
 ```
 
-Pass a File or Blob and a writer that accepts Uint8Array blocks. The caller owns the writer and closes it on success or discards partial data on error. Use `encodeWav(file, options)` for a complete Blob. For RF64 files over 4 GiB in Node.js, the package accepts an open `FileHandle` for positional reads. See the [package guide](https://github.com/djschilling/granule-mp3/blob/v0.5.0/npm/README.md) for a Node.js file pipeline and options for bundlers.
+Pass a File or Blob and a writer that accepts Uint8Array blocks. The caller owns the writer and closes it on success or discards partial data on error. Use `encodeWav(file, options)` for a complete Blob. For RF64 files over 4 GiB in Node.js, the package accepts an open `FileHandle` for positional reads. See the [package guide](https://github.com/djschilling/granule-mp3/blob/v0.5.1/npm/README.md) for a Node.js file pipeline and options for bundlers.
 
 ## Streaming PCM
 
@@ -108,7 +108,7 @@ With the Rust target above, Node.js 22+ and npm installed, run the following in 
 node scripts/check-npm.mjs
 ```
 
-Install the generated tarball in a separate project with `npm install /path/to/target/npm/granule-mp3-0.5.0.tgz`.
+Install the generated tarball in a separate project with `npm install /path/to/target/npm/granule-mp3-0.5.1.tgz`.
 
 ## Use the standalone demo module
 
