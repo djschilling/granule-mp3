@@ -2,7 +2,7 @@
 
 Encode streaming PCM and WAV files to MP3 in a browser or Node.js 22+ with WebAssembly. This ESM package includes TypeScript declarations and has no runtime dependencies. Granule is an independent Rust port of [Marco Arment's FLAME](https://github.com/marcoarment/flame), based on [LAME](https://lame.sourceforge.io/), built with extensive AI assistance.
 
-Install with `npm install granule-mp3`. To upgrade from 0.4, run `npm install granule-mp3@^0.5.1`. Use `import` in an ES module.
+Install with `npm install granule-mp3`. To upgrade from 0.5, run `npm install granule-mp3@^0.6.0`. Use `import` in an ES module.
 
 ## Live PCM input
 
@@ -47,7 +47,7 @@ If your bundler handles WASM separately, copy the exported `granule-mp3/granule.
 
 ## Podcast metadata
 
-Use the same optional `metadata` object with `encodeWav`, `recording.encode`, `recording.encodeChunks` or `createEncoder`. This feature is in the development build after 0.5.1.
+Use the same optional `metadata` object with `encodeWav`, `recording.encode`, `recording.encodeChunks` or `createEncoder`. This requires Granule 0.6.0 or later.
 
 ```js
 import { readFile } from 'node:fs/promises';

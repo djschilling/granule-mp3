@@ -1,6 +1,41 @@
-# Granule 0.6.0 development benchmarks
+# Granule 0.6.0 benchmarks
 
 See the [serial solver comparison](solver.md), [RDOQ refinement results](refinement.md), [count1 and bit price measurements](count1.md), [parallel scheduling](pipeline.md), [final quantization](final-quantization.md) and [adjacent scalefactors](neighbors.md) for isolated changes, solver timings and whole-file comparisons.
+
+## Release comparison
+
+The [release measurements](release.csv) cover 21 speech and music profiles on an Apple M5 Pro, macOS 27, Rust 1.100.0. We ran each executable once to warm up, rotated the order for seven timed runs and summed the per-profile medians. Wall time includes startup and file I/O. CPU time includes all threads. Peak RSS is the largest median among the profiles.
+
+| Encoder | Threads | Wall (ms) | CPU (ms) | Peak RSS (MiB) | Throughput vs FLAME |
+|---|---:|---:|---:|---:|---:|
+| FLAME 7f495df | 1 | 1,825.79 | 1,763.29 | 30.56 | 1.00× |
+| Granule 0.5.1 | 1 | 1,744.52 | 1,673.73 | 10.08 | 1.05× |
+| Granule 0.6.0 | 1 | 1,659.25 | 1,607.09 | 9.98 | 1.10× |
+| Granule 0.5.1 | 4 | 887.56 | 1,901.34 | 10.84 | 2.06× |
+| Granule 0.6.0 | 4 | 810.73 | 1,905.64 | 10.78 | 2.25× |
+
+Compared with 0.5.1, wall time fell 4.9% serially and 8.7% with four threads. One serial profile took 0.8% longer (steely at 128 kbit/s). All 21 four-thread profiles finished faster, though aggregate CPU time rose 0.2%. The two separate controls show a regression for parallel silence (8.55 to 9.80 ms) and improvements for speech with pauses in both modes. Every Granule output matched the serial 0.5.1 baseline byte for byte. Every FLAME output matched its own baseline.
+
+The [release batch run](release-batch.csv) used the five-run protocol described below. Times are milliseconds per complete batch. Concurrent FLAME uses the faster median of the two process limits. The last column compares automatic file scheduling with the default sequential batch in 0.5.1. The default in 0.6.0 still processes one file at a time.
+
+| Input | 0.5.1 | FLAME sequential | FLAME concurrent | 0.6.0 --jobs auto | Speedup vs 0.5.1 |
+|---|---:|---:|---:|---:|---:|
+| 64 × 20 ms mono | 38.99 | 358.21 | 106.81 | 8.81 | 4.43× |
+| 32 × 500 ms stereo | 130.62 | 370.14 | 72.50 | 22.23 | 5.88× |
+| 2 × 60 s mono | 325.03 | 591.00 | 305.69 | 160.06 | 2.03× |
+| 8 × 8 s stereo | 431.70 | 829.95 | 122.36 | 110.60 | 3.90× |
+| 17 mixed mono | 98.99 | 280.25 | 124.58 | 42.52 | 2.33× |
+
+Use the [batch reproduction steps](#method-and-reproduction) to build the 0.5.1 CLI and the pinned FLAME reference. For single-file measurements, prepare the PCM corpus as described under [Single-file encoding](#single-file-encoding). Build the release examples and run the following from the repository root with `out` pointing to the extracted 0.5.1 tree.
+
+```sh
+cargo build --manifest-path "$out/Cargo.toml" --locked --offline --release --example native
+cargo build --locked --offline --release -p flame-reference --example encode
+cargo build --locked --offline --release --example native
+python3 benchmarks/v0.5.0/measure.py target/comparison "$out/target/release/examples/native" \
+  target/release/examples/encode "$out/release.csv" --baseline-name v051 \
+  --variant v060 target/release/examples/native --rounds 7
+```
 
 ## Parallel batch encoding
 

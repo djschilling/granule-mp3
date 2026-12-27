@@ -4,6 +4,8 @@ Granule is an independent Rust port of [FLAME at 7f495df](https://github.com/mar
 
 ## Source correspondence
 
+The [0.6.0 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.6.0) pairs six CLI archives with `granule-0.6.0-source.tar.gz` and checksums. The [npm archive](https://www.npmjs.com/package/granule-mp3/v/0.6.0) includes the WebAssembly source. The [Python source distribution](https://pypi.org/project/granule-mp3/0.6.0/#files) includes the Rust encoder and Python adapter. The wheels include the license and third-party notices.
+
 The [0.5.1 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.1) pairs the six CLI builds with `granule-0.5.1-source.tar.gz` and `SHA256SUMS`. The [npm archive](https://www.npmjs.com/package/granule-mp3/v/0.5.1) includes the matching Rust and WebAssembly sources. The fix for quiet passages is in Rust. The pinned C reference is unchanged.
 
 The [0.5.0 release](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.0) includes `granule-0.5.0-source.tar.gz` and `SHA256SUMS`. Each CLI archive identifies its source revision in `BUILD.txt`. The [npm package](https://www.npmjs.com/package/granule-mp3/v/0.5.0) includes the source for its WebAssembly module in `source.tar.gz`. The [browser demo](browser.md) provides its own matching source archive because it is deployed from `main`.

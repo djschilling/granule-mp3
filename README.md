@@ -22,12 +22,11 @@ Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/
 | CLI with Cargo | `cargo install granule-mp3 --locked` |
 | Library in a Rust project | `cargo add granule-mp3` |
 | [JavaScript and TypeScript](docs/browser.md#use-the-npm-package) in browsers and Node.js 22+ | `npm install granule-mp3` |
+| [Python 3.10+](https://github.com/djschilling/granule-mp3/blob/v0.6.0/python/README.md) | `python -m pip install granule-mp3` |
 
-[Granule 0.5.1](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.1) includes prebuilt binaries for macOS, Linux and Windows on ARM64 and x86-64. Homebrew downloads the matching binary on macOS and Linux. See the [usage guide](docs/usage.md#install-the-cli) to verify a download or install on Windows.
+[Granule 0.6.0](https://github.com/djschilling/granule-mp3/releases/tag/v0.6.0) includes prebuilt binaries for macOS, Linux and Windows on ARM64 and x86-64. Homebrew downloads the matching binary on macOS and Linux. See the [usage guide](docs/usage.md#install-the-cli) to verify a download or install on Windows.
 
-Building from [crates.io](https://crates.io/crates/granule-mp3) requires Rust 1.91 or later. For existing Rust projects, update the dependency to `granule-mp3 = "0.5"`. Upgrading from 0.1.0? See the [migration note](CHANGELOG.md#030) for the new error variant.
-
-**Python preview** · [Build and use the Python bindings](https://github.com/djschilling/granule-mp3/blob/main/python/README.md) for WAV files, NumPy arrays and streaming PCM. The development package is available from source and has not been published to PyPI.
+Building from [crates.io](https://crates.io/crates/granule-mp3) requires Rust 1.91 or later. For existing Rust projects, update the dependency to `granule-mp3 = "0.6"`. Upgrading from 0.1.0? See the [migration note](CHANGELOG.md#030) for the new error variant.
 
 ## Encode a recording
 
@@ -74,7 +73,7 @@ Pass complete left/right pairs for stereo. Keep one encoder per recording and al
 
 The [Rust API](docs/usage.md#rust-api-additions) also supports `encode(&pcm, config)`, direct output to `std::io::Write`, separate stereo channels, a WAV reader and output buffer bounds.
 
-See the [WAV](https://github.com/djschilling/granule-mp3/blob/v0.5.1/examples/encode_wav.rs) and [PCM streaming](https://github.com/djschilling/granule-mp3/blob/v0.5.1/examples/streaming.rs) examples for complete programs.
+See the [WAV](https://github.com/djschilling/granule-mp3/blob/v0.6.0/examples/encode_wav.rs) and [PCM streaming](https://github.com/djschilling/granule-mp3/blob/v0.6.0/examples/streaming.rs) examples for complete programs.
 
 ## Encode a WAV file in JavaScript
 
@@ -86,9 +85,19 @@ import { encodeWav } from 'granule-mp3';
 const mp3 = await encodeWav(file, { kbps: 96 });
 ```
 
-The result is an MP3 Blob. The development build also supports [podcast metadata, covers and chapters](docs/browser.md#podcast-metadata). For streaming output and details on serving the WASM file, see the [package guide](https://github.com/djschilling/granule-mp3/blob/v0.5.1/npm/README.md).
+The result is an MP3 Blob. The encoder also supports [podcast metadata, covers and chapters](docs/browser.md#podcast-metadata). For streaming output and details on serving the WASM file, see the [package guide](https://github.com/djschilling/granule-mp3/blob/v0.6.0/npm/README.md).
 
 The [PCM streaming API](docs/browser.md#streaming-pcm) accepts live `Int16Array`, `Float32Array` and Web Audio `AudioBuffer` blocks. The demo uses it to [record from your microphone](docs/browser.md#record-from-the-microphone). It supports chapter markers, [local recovery](docs/browser.md#local-storage-and-recovery) and direct saving where the browser allows file access.
+
+## Python
+
+Encode a WAV file or use the [Python API](https://github.com/djschilling/granule-mp3/blob/v0.6.0/python/README.md) for PCM streaming, NumPy arrays and podcast metadata. Install the optional NumPy dependency with `python -m pip install "granule-mp3[numpy]"`.
+
+```python
+import granule_mp3
+
+granule_mp3.encode_wav("episode.wav", "episode.mp3", bitrate=96, gapless=True)
+```
 
 ## Supported audio
 
@@ -104,15 +113,17 @@ The CLI downsamples higher rates automatically. In Rust, use `Config::for_input`
 
 Granule checks for AVX2 and FMA at runtime on x86-64. Compatible CPUs use both for signal analysis, resampling and quantization. Other CPUs use the portable implementation. The [dispatcher](https://github.com/djschilling/granule-mp3/blob/main/src/cpu.rs) contains the encoder's only unsafe block, a call following both feature checks. The audio kernels use safe Rust.
 
-On an Apple M5 Pro, Granule 0.5.0 encoded 21 speech and music cases with **2.13× the throughput of single-threaded FLAME** using four threads. Each row sums the median wall times from five measured runs per case, including process startup and file I/O.
+On an Apple M5 Pro, Granule 0.6.0 reached **2.25× the throughput of single-threaded FLAME with four threads**. Each row sums the median wall times for 21 speech and music cases, with seven measured runs per case including process startup and file I/O.
 
 | Encoder | Total time | Relative throughput |
 |---|---:|---:|
-| FLAME (C, one thread) | 1,696.5 ms | 1.00× |
-| Granule (Rust, one thread) | 1,612.1 ms | 1.05× |
-| Granule (Rust, four threads) | 798.0 ms | 2.13× |
+| FLAME (C, one thread) | 1,825.8 ms | 1.00× |
+| Granule (Rust, one thread) | 1,659.2 ms | 1.10× |
+| Granule (Rust, four threads) | 810.7 ms | 2.25× |
 
-Results depend on input, hardware and build flags. See the [0.5.0 measurements](https://github.com/djschilling/granule-mp3/blob/v0.5.0/benchmarks/v0.5.0/README.md#release-comparison), the [audio quality comparison](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/flame-7f495df/README.md) and [x86-64 measurements](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/x86-dispatch/README.md).
+To encode multiple files concurrently, run `granule --batch output --jobs auto *.wav`. The default remains one file at a time.
+
+Results depend on input, hardware and build flags. See the [0.6.0 measurements](https://github.com/djschilling/granule-mp3/blob/v0.6.0/benchmarks/v0.6.0/README.md#release-comparison), the [audio quality comparison](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/flame-7f495df/README.md) and [x86-64 measurements](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/x86-dispatch/README.md).
 
 To run the native tests and open the API documentation, clone the repository and run
 

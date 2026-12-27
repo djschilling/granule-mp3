@@ -2,15 +2,16 @@
 
 Encode WAV files, NumPy arrays or live PCM with the same Rust MP3 encoder as the Granule CLI. No external executable is required. Granule is an independent Rust port of [FLAME](https://github.com/marcoarment/flame), based on [LAME](https://lame.sourceforge.io/), built with extensive AI assistance.
 
-## Install from source
+## Install
 
-This is a development preview. Use CPython 3.10 or later in a virtual environment and Rust 1.91 or later with a linker. From the repository root, install the package with or without the optional NumPy dependency.
+Use CPython 3.10 or later in a virtual environment. Install the base package for WAV and PCM, or include NumPy for arrays.
 
 ```sh
-python -m pip install .
-# Alternatively, include NumPy
-python -m pip install ".[numpy]"
+python -m pip install granule-mp3
+python -m pip install "granule-mp3[numpy]"
 ```
+
+The wheels target macOS, Linux with glibc 2.34 or later and Windows on x86-64 and ARM64. For a source build, install Rust 1.91 or later and a linker, then run `python -m pip install .` from the repository root.
 
 ## WAV and RF64
 

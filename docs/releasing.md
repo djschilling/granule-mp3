@@ -22,9 +22,9 @@ The [web build](browser.md) uses a separate, unpublished workspace member. Check
 
 For the npm distribution, run `./scripts/build-npm.sh` on the tested checkout and `node scripts/check-npm.mjs`. Verify the package name and version, its runtime exports, the WASM file, license notices and corresponding source in the generated tarball under `target/npm`. Use `TSC=/path/to/tsc node scripts/check-npm.mjs` to check the declarations with TypeScript 5.7 or later. CI tests a local install only. Verify the npm account with `npm whoami`. From the repository root, run `npm publish ./target/npm/granule-mp3-X.Y.Z.tgz --access public --dry-run` with the exact version. Check the packed files and keep this tested archive for publication.
 
-## Python preview
+## Python distribution
 
-The [Python adapter](https://github.com/djschilling/granule-mp3/blob/main/python/README.md) has its own manifest and lockfile. After changing the Rust version number in the root package, refresh the local dependency with `cargo update --manifest-path python/Cargo.toml -p granule-mp3 --offline`. Keep the Python development version until preparing a Python release. Check the installed wheel against the release CLI with and without NumPy, review the bundled licenses and build from the matching source archive. The Python CI workflow only tests local builds. Publishing to PyPI is a separate step.
+Set the version in `python/Cargo.toml` as well. Refresh both local packages with `cargo update --manifest-path python/Cargo.toml --offline -p granule-mp3 -p granule-python`. Follow the [Python build instructions](https://github.com/djschilling/granule-mp3/blob/main/python/README.md#build-and-verify) and inspect the source archive, wheel and license files. The Python package workflow builds and tests six stable ABI wheels with and without NumPy. Keep the successful run ID for the release commit on main. The artifacts expire after 14 days.
 
 ## Build and review the draft
 
@@ -44,8 +44,9 @@ Check that the draft points to the tag and contains six unsigned CLI archives (A
 1. Confirm the tested tag and clean tree. Use a crates.io owner account with a verified email. For token-based uploads, restrict the token to `granule-mp3` and select `publish-update` for an existing crate. Run `cargo publish -p granule-mp3 --registry crates-io --locked` from the tagged revision. A published version cannot be overwritten.
 2. Compare the registry checksum with the tested package. Install the CLI with `cargo install granule-mp3 --locked`, check `granule --version` and try `cargo add granule-mp3` in a new project. Check the [API documentation](https://docs.rs/granule-mp3/) once the build finishes.
 3. Publish the exact tested tarball with `npm publish ./target/npm/granule-mp3-X.Y.Z.tgz --access public` and complete npm authentication. Compare the registry's `dist.integrity` with the archive and install the published version in a clean project. Test the Node.js and browser entry points.
-4. Review the GitHub draft and its checksums again before publishing it manually. Verify the public downloads. Update the release date and links in the changelog, README and usage guide on `main`. Check the badges and keep the security policy current.
-5. Follow the package manager steps below. Review pinned GitHub Actions against their upstream releases when updating them.
+4. For PyPI, configure the GitHub trusted publisher for `djschilling/granule-mp3`, workflow `pypi.yml`, environment `pypi`. Run `gh workflow run pypi.yml --ref vX.Y.Z -f build=RUN_ID` with the tested Python workflow run from main. The publish job checks the revision, version and artifact count before uploading. Verify all six wheel hashes and the source archive against PyPI, then install in a fresh virtual environment and run the Python tests.
+5. Review the GitHub draft and its checksums again before publishing it manually. Verify the public downloads. Update the release date and links in the changelog, README and usage guide on `main`. Check the badges and keep the security policy current.
+6. Follow the package manager steps below. Review pinned GitHub Actions against their upstream releases when updating them.
 
 ## Homebrew and WinGet
 

@@ -3,7 +3,7 @@
 
 [package]
 name = "granule-python"
-version = "0.6.0-dev.0"
+version = "0.6.0"
 description = "Python bindings for Granule"
 repository = "https://github.com/djschilling/granule-mp3"
 edition = "2024"

@@ -18,7 +18,7 @@ jobs:
             host: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             host: aarch64-unknown-linux-gnu
-          - os: macos-15
+          - os: macos-26
             host: aarch64-apple-darwin
           - os: macos-15-intel
             host: x86_64-apple-darwin
@@ -91,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+        os: [macos-26, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"

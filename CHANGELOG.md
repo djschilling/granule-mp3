@@ -1,19 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
-- Stream microphone recordings to disk in supported browsers, add chapter markers during capture and [recover saved MP3 frames](https://github.com/djschilling/granule-mp3/blob/main/docs/browser.md#local-storage-and-recovery) after a tab closes. Audio stays local.
-- Support [ID3v2.4 metadata](https://github.com/djschilling/granule-mp3/blob/main/docs/browser.md#podcast-metadata) on JavaScript WAV and PCM streams, including podcast fields, JPEG/PNG covers and chapter markers. The WebAssembly audio frames stay unchanged.
-- Add a [Python package preview](https://github.com/djschilling/granule-mp3/blob/main/python/README.md) for WAV/RF64, NumPy and streaming PCM, with serial and parallel encoding, gapless headers, podcast tags, artwork and chapters.
+Granule 0.6.0 adds parallel batch encoding, a Python package, JavaScript podcast metadata and local recovery for browser recordings. In our tests, the encoded audio matched 0.5.1 byte for byte on the same target across all 48 CBR profiles.
 
-- Run independent files concurrently with `--batch DIR --jobs auto` or set a limit with `--jobs N`. The default remains one file at a time. JSON results stay in input order.
-- Simplify gain search initialization and let parallel encoding workers prepare more quantization steps while waiting for the next price. MP3 output remains byte-identical to 0.5.1 on the tested target.
-- Speed up final quantization by checking reservoir costs directly on ordered curves, skipping identical rejected edits and checking silent coefficients in groups of eight.
-- Scan coefficient pairs in spectral order in one loop and reuse the Huffman count1 mask to skip zero lines when trimming high frequencies.
-- Visit only the affected lines in joint count1 edits, check silent bands eight lines at a time, reuse the selected bit price and skip redundant refinement probes.
-- Let the two parallel band workers use their previous price to prepare likely candidates earlier. Each frame still uses its exact price and the same output order.
-- Reuse rejected high-frequency edits when testing the next band and precompute the shortest compatible scalefactor codes for final quantization.
-- Score the current band and its first changed scalefactor neighbor together while preserving the original floating-point accumulation order.
+- **CLI** · Use `granule --batch output --jobs auto *.wav` to encode independent files concurrently. Set a limit with `--jobs N`. Results stay in input order. Without `--jobs`, files run one at a time.
+- **Python** · Install with `python -m pip install granule-mp3` for [WAV, RF64 and streaming PCM](https://github.com/djschilling/granule-mp3/blob/v0.6.0/python/README.md). The optional NumPy extra adds array input. Both serial and parallel encoding support podcast metadata.
+- **JavaScript and WebAssembly** · Add [ID3v2.4 metadata](https://github.com/djschilling/granule-mp3/blob/v0.6.0/docs/browser.md#podcast-metadata), JPEG or PNG covers and chapter markers to WAV and PCM streams.
+- **Browser** · [Record locally](https://djschilling.github.io/granule-mp3/) with optional chapter markers and direct saving in supported browsers. A local recovery copy is enabled by default where available. After a crash the last few seconds and unfinished tags may be missing.
+- **Performance** · On an M5 Pro, 21 single-file cases took 4.9% less time serially and 8.7% less time with four threads than in 0.5.1. The four-thread encoder reached 2.25× the throughput of single-threaded FLAME. See [measurements and regressions](https://github.com/djschilling/granule-mp3/blob/v0.6.0/benchmarks/v0.6.0/README.md#release-comparison).
+
+[CLI and source](https://github.com/djschilling/granule-mp3/releases/tag/v0.6.0) · [crates.io](https://crates.io/crates/granule-mp3/0.6.0) · [npm](https://www.npmjs.com/package/granule-mp3/v/0.6.0) · [PyPI](https://pypi.org/project/granule-mp3/0.6.0/) · [Rust API](https://docs.rs/granule-mp3/0.6.0/granule_mp3/)
 
 ## 0.5.1
 

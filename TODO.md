@@ -1,19 +1,19 @@
 # Granule roadmap
 
-## 0.6.0 · Batch throughput and integrations
+## [0.6.0](https://github.com/djschilling/granule-mp3/releases/tag/v0.6.0) · Batch throughput and integrations
 
 Keep the Rust encoder dependency-free. Preserve the 48-frame lookahead and require byte-identical MP3 output against 0.5.1 on the same target. Prioritize elapsed time over small memory savings. Compare single-file latency separately from total batch time.
 
 1. [x] **Parallel batch encoding.** Added `--jobs N` and `--jobs auto` with ordered reports, independent failures and existing-file protection. [Benchmarks and byte comparisons](benchmarks/v0.6.0/README.md) cover one and four threads per file, automatic scheduling, Granule 0.5.1 and FLAME.
 2. [ ] **Encoder performance.** The [first pass](benchmarks/v0.6.0/README.md#single-file-encoding) simplified gain search initialization and extended speculative band evaluation. The [serial solver pass](benchmarks/v0.6.0/solver.md) cut measured solver time by 5.87% on the M5 Pro. Whole-file throughput reached 1.078× serial and 2.223× with four threads relative to single-threaded FLAME in the repeat. The goals of 1.15× and 2.40× remain open. The [RDOQ pass](benchmarks/v0.6.0/refinement.md) reduced refinement time by 3.56% in the control run with phase timers only. Serial whole-file time fell by 0.18% and 0.96% in two runs. Parallel timing was inconclusive. The [count1 and price retry pass](benchmarks/v0.6.0/count1.md) removed 29 duplicate probes and reduced measured solver time by 1.17%. The paired comparison took 0.54% less time serially and 0.28% less time with four threads. Whole-file results varied between runs. The [parallel scheduling pass](benchmarks/v0.6.0/pipeline.md) reduced solver input waits by 25% in the profile. The repeat took 1.69% less time with four threads and reached 2.28× the throughput of single-threaded FLAME. The [final quantization pass](benchmarks/v0.6.0/final-quantization.md) reused rejected high-band edits and precomputed shorter scalefactor codes. Measured solver time fell by 1.52%. Whole-file time fell by 0.45% serially and 0.51% with four threads in the confirmation run. The [adjacent scalefactor search](benchmarks/v0.6.0/neighbors.md) took 4.45% less time across 21 profiles on the M5 Pro. Keep reservoir decisions, calibration and feedback in order. Compare each change with its parent, 0.5.1 and FLAME. Track [allocations and worker waits](benchmarks/v0.6.0/experiments.md) alongside runtime.
 3. [x] **Python bindings.** The [Python package](python/README.md) supports WAV/RF64, NumPy, streaming PCM, parallel encoding and podcast metadata. It has a separate Cargo workspace.
-   - [ ] Check the installed wheels on the [CI matrix](.github/workflows/python.yml), including Windows. Review the matching source archive and package name before a first PyPI release.
+   - The [Python workflow](.github/workflows/python.yml) tests installed wheels on six targets. The [publish workflow](.github/workflows/pypi.yml) uses the tested artifacts from the tagged revision.
 4. [x] **JavaScript and WebAssembly metadata.** [Podcast tags, covers and chapters](docs/browser.md#podcast-metadata) use the Rust ID3 writer. Compare tags with the CLI, inspect the result with FFprobe and check the audio against untagged WASM output.
 5. [x] **Long browser recordings.** [Direct saving and local recovery](docs/browser.md#local-storage-and-recovery) support long microphone sessions with bounded buffering, optional chapters and a download fallback. Test cancellation, interrupted writes and recovery after a reload.
 6. [ ] **Intel Mac performance.** Repeat paired measurements on an idle physical Intel Mac and profile serial encoding there. Keep hosted runners for compatibility checks.
 7. [ ] **Portability and reliability.** Benchmark AVX2/FMA, Linux ARM64 and WASM SIMD. Exercise multi-hour streams, abrupt level changes and near silence. Fuzz WAV/RF64 headers and PCM block boundaries.
 
-Before release, rerun the Rust, CLI, decoder, C comparison, browser and package tests. Check all 48 CBR profiles and report both gains and regressions.
+The [release comparison](benchmarks/v0.6.0/README.md#release-comparison) covers single files, batches and regressions. Carry the remaining performance targets, Intel hardware profiling and portability tests into the next development cycle.
 
 ## [0.5.0](https://github.com/djschilling/granule-mp3/releases/tag/v0.5.0) · Performance, streaming and podcast workflows
 

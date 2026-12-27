@@ -4,11 +4,11 @@ version = 4
 
 [[package]]
 name = "granule-mp3"
-version = "0.5.1"
+version = "0.6.0"
 
 [[package]]
 name = "granule-python"
-version = "0.6.0-dev.0"
+version = "0.6.0"
 dependencies = [
  "granule-mp3",
  "pyo3",
