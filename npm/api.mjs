@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
-import { openWav as open, createEncoder as create } from './encoder.mjs';
+import { openWav as open, createEncoder as create, readMetadata } from './encoder.mjs';
 
 // Cache compilation, never the mutable instance. A failed fetch can be retried.
 export function createApi(load) {
@@ -13,7 +13,10 @@ export function createApi(load) {
   }
   async function createEncoder(options, module) {
     options?.signal?.throwIfAborted();
-    return create(module ?? await loadModule(), options);
+    const wasm = module ?? await loadModule();
+    if (options?.metadata === undefined) return create(wasm, options);
+    const metadata = await readMetadata(options.metadata, options.signal);
+    return create(wasm, { ...options, metadata });
   }
   async function openWav(file, module) {
     return open(module ?? await loadModule(), file);

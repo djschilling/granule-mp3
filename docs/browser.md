@@ -9,14 +9,21 @@ The live demo tracks tested builds of `main` and may include features beyond the
 Use the [local build](#run-locally) or an HTTPS deployment in a browser with Web Audio, AudioWorklet, module workers and WebAssembly.
 
 1. Select **Microphone**. Choose a mono bitrate from 32 to 160 kbit/s and leave **Gapless** on for precise trimming in compatible players.
-2. Select **Start recording** and allow microphone access. Watch the timer and input level. The demo keeps the speakers silent during capture.
-3. Select **Stop & export** to release the microphone and finish the MP3. Play the result and choose **Download MP3** before removing it or closing the tab. **Cancel** discards the recording, even while permission is pending.
+2. For long sessions, enable **Keep a recovery copy in this browser**. If **Save directly to file…** is available, choose a new, empty MP3 file. Granule checks for an existing recording before opening the writer.
+3. Select **Start recording** and allow microphone access. Check the timer, input level and storage status. The speakers stay silent. **Add chapter** marks the current position with a numbered title, up to 255 chapters. Direct saving needs the recovery copy to insert chapters.
+4. Select **Stop & export** and wait for confirmation. The browser commits the selected file on close. Otherwise use **Download MP3**. **Cancel** discards the recording and its backup, even while permission is pending. The file picker may leave an empty file behind.
 
-Keep the tab open and the screen awake. If the browser suspends audio or the microphone disconnects, Granule tries to finish the recording and marks the result **Recording interrupted**. Download that part before starting another recording. Closing the page or having the OS terminate the tab can discard unsaved audio.
+### Local storage and recovery
 
-Web Audio provides 48 kHz mono samples. The [capture worklet](https://github.com/djschilling/granule-mp3/blob/main/web/capture-worklet.mjs) sends them directly to the [encoder worker](https://github.com/djschilling/granule-mp3/blob/main/web/record-worker.mjs) in blocks of 2,048 samples. On stop, it also sends the final partial block. The worker uses the exact sample count to add optional gapless metadata. If encoding falls behind and the queue fills, recording stops with an error.
+Granule sends no audio to a server. A worker encodes 48 kHz mono PCM, writes complete MP3 frames about once a second and keeps a small waveform overview. The [capture worklet](https://github.com/djschilling/granule-mp3/blob/main/web/capture-worklet.mjs) transfers blocks of 2,048 samples and a final partial block on stop. At 96 kbit/s, one hour takes about 43 MB per copy. Allow space for both the destination and the backup when using both.
 
-Audio stays on your device. The tab keeps compressed MP3 data and a small waveform overview for preview and download. Only WAV inputs support original playback, bitrate comparisons and blind tests.
+The [recovery copy](https://github.com/djschilling/granule-mp3/blob/main/web/recording-store.mjs) uses the browser's origin-private file system and Web Locks. It contains MP3 data only. It is enabled by default where supported. Turn it off before recording on a shared device. With neither a file nor browser storage, the demo keeps the compressed MP3 in memory until you download or leave the page. Check for **No crash recovery** or **Recovery unavailable** before relying on a long session.
+
+- Keep the tab open and the screen awake. If the microphone disconnects, Web Audio pauses or the capture queue fills, Granule tries to finish the captured part and marks it **Recording interrupted**.
+- After a crash or reload, reopen the same site in the same browser profile. Under **Local recordings**, choose **Download MP3**. An abrupt stop can lose the last few seconds, including the encoder lookahead, and any unfinalized chapters and gapless trim. Very short sessions may have no complete frames yet. Recovery exports the saved part. Start a new recording to continue.
+- Direct saving removes the backup after success. In download mode, close the preview with **×** to see the local copy. Select **Delete** and confirm to erase it. Anyone with access to that browser profile may be able to download it. Clearing site data, private browsing and browser storage limits can remove copies. Keep a separate download for important recordings.
+
+Only WAV inputs support original playback, bitrate comparisons and blind tests.
 
 ## Compare bitrates and take a blind test
 
@@ -44,13 +51,13 @@ python3 -m http.server 8173 --bind 127.0.0.1 --directory target/web
 
 Open [localhost](http://127.0.0.1:8173/) in a modern browser. Alternatively, extract the `granule-web` artifact from a successful [CI run](https://github.com/djschilling/granule-mp3/actions/workflows/ci.yml) and run the server from the extracted directory without `--directory target/web`. Directly opening the HTML file does not start the module worker.
 
-The directory contains static files, the Rust WebAssembly module, license, attribution and matching source. Serve it over HTTP or HTTPS with a JavaScript MIME type for `.mjs`. Relative URLs work under a subdirectory. There is no upload endpoint, telemetry, remote font or runtime CDN. The sample is synthesized in the browser. Closing the tab releases the current recording.
+The directory contains static files, the Rust WebAssembly module, license, attribution and matching source. Serve it over HTTP or HTTPS with a JavaScript MIME type for `.mjs`. Relative URLs work under a subdirectory. There is no upload endpoint, telemetry, remote font or runtime CDN. The sample is synthesized in the browser. Closing the tab releases the microphone. Local recovery copies can persist.
 
 ## Supported audio and limits
 
 - The demo reads the [same WAV layouts](usage.md#command-line) as the CLI, including RF64. Use mono or stereo at 44,100 Hz or above. The first audio chunk header must be within the first MiB. Original playback depends on browser support for the source format. The comparison tool converts short RF64 excerpts to RIFF in memory.
-- Mono supports 32–160 kbit/s and stereo supports 32–320 kbit/s at the listed MPEG rates. Higher input rates are downsampled by Granule. Gapless metadata is on by default in the demo. Turn it off for a tag-free stream. Use the CLI or Rust library for ID3 tags.
-- One worker runs one serial Rust encoder. It reads at most 16,384 sample times per block. The browser retains the compressed result for playback and download. Memory use therefore grows with MP3 size. Use the CLI for long recordings or low-memory devices.
+- Mono supports 32–160 kbit/s and stereo supports 32–320 kbit/s at the listed MPEG rates. Higher input rates are downsampled by Granule. Gapless metadata is on by default in the demo. Turn it off for a tag-free stream. The demo controls do not edit ID3 tags. The JavaScript API can add them during export.
+- One worker runs one serial Rust encoder. It reads at most 16,384 sample times per block. For WAV conversion and in-memory microphone downloads, memory use grows with MP3 size. Use file-backed capture for long microphone sessions and the CLI for large WAV files. Gapless headers support MP3 sizes below 4 GiB.
 - The waveform samples peaks in the first input channel. Playback switches use the browser's media controls internally and can have a short seek delay. Use **Compare bitrates** for synchronized switching.
 
 ## Use the npm package
@@ -99,6 +106,29 @@ Pass a sequence of interleaved `Int16Array` or `Float32Array` blocks, or Web Aud
 
 By default the stream contains only audio frames, equivalent to `encodeWav(file, { gapless: false })` for the same samples, bitrate and WASM build. To request gapless metadata when the duration is known, pass `gapless: true` and the exact `samplesPerChannel` before resampling. The length is checked even if gapless metadata is disabled.
 
+## Podcast metadata
+
+The development build after 0.5.1 accepts `metadata` for WAV input and PCM streaming. Use the [local npm build](#build-the-npm-package) with its matching WASM binary.
+
+```js
+import { encodeWav } from 'granule-mp3';
+
+export function episode(wavFile, coverFile) {
+  return encodeWav(wavFile, {
+    metadata: {
+      title: 'Episode 42', artist: 'Alex', podcast: true, cover: coverFile,
+      chapters: [{ startMs: 0, title: 'Opening' }, { startMs: 12500, title: 'Interview' }]
+    }
+  });
+}
+```
+
+Provide a local JPEG or PNG (up to 16 MiB). The npm API accepts File, Blob, ArrayBuffer and Uint8Array, including Node.js Buffer. For the standalone synchronous `createEncoder(module, options)`, read a File or Blob with `await coverFile.arrayBuffer()` first.
+
+Use integer milliseconds for up to 255 ordered chapter starts. Each start must fall within the recording. The encoder uses the input sample count for the last end time. Supply `samplesPerChannel` for PCM with chapters. Streams of unknown duration can include text and artwork. The microphone worker uses the final sample count to write the chapter and gapless headers. It can reuse the saved MP3 frames without re-encoding.
+
+ID3 is independent of `gapless`. A WAV chunk iterator can emit the tag before the Info frame. A PCM stream returns the tag on its first nonempty input block, even before audio frames are ready. Keep all output bytes in order. See the [complete field list](https://github.com/djschilling/granule-mp3/blob/main/npm/README.md#podcast-metadata).
+
 ## Build the npm package
 
 With the Rust target above, Node.js 22+ and npm installed, run the following in the repository.
@@ -141,7 +171,7 @@ node scripts/check-web.mjs
 node scripts/check-listening.mjs
 ```
 
-The listening tests check all 1,024 possible ten-round sequences, timing offsets, level matching, excerpts and relative file sizes. The encoder check covers all 48 output profiles, high-rate 24-bit and float input, gapless trimming and invalid data. Native and WebAssembly builds can make slightly different floating-point decisions. Compare decoded signals as well as file sizes. The [native comparison protocol](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/flame-1a4f065/README.md) describes the speech and music corpus.
+The recording tests cover short writes, cancellation, recovery, storage failures, active recordings in other tabs and byte identity with PCM encoding. The listening tests check all 1,024 possible ten-round sequences, timing offsets, level matching, excerpts and relative file sizes. The encoder check covers all 48 output profiles, high-rate 24-bit and float input, gapless trimming, invalid data and ID3 bytes against the native CLI. FFprobe verifies cover formats and chapter times. The checks compare tagged and untagged audio from the same WASM build. Native and WebAssembly builds can make slightly different floating-point decisions. Compare decoded signals as well as file sizes. The [native comparison protocol](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/flame-1a4f065/README.md) describes the speech and music corpus.
 
 For the 0.3.0 development build, 16 of 21 speech and music cases matched the native MP3 bytes exactly. The mean ViSQOL audio scores were 4.2647 for WebAssembly and 4.2648 for native Rust. The largest absolute difference was 0.0012. These scores describe this corpus only. See the [per-case measurements](https://github.com/djschilling/granule-mp3/blob/main/benchmarks/wasm/quality.csv).
 

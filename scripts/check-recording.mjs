@@ -33,8 +33,8 @@ if (!isMainThread) {
   delete globalThis.AudioWorkletProcessor;
 
   const module = new WebAssembly.Module(wasm);
-  async function check(length, kbps, gapless) {
-    const options = { sampleRate: 48000, channels: 1, kbps, gapless };
+  async function check(length, kbps, gapless, metadata, live = false) {
+    const options = { sampleRate: 48000, channels: 1, kbps, gapless, metadata };
     const pcm = Float32Array.from({ length }, (_, i) => 0.5 * Math.sin(i * 0.13));
     const { port1, port2 } = new MessageChannel();
     const capture = new Capture(port1);
@@ -42,7 +42,7 @@ if (!isMainThread) {
     const message = async () => (await once(worker, 'message', { signal: AbortSignal.timeout(15000) }))[0];
     try {
       worker.postMessage({ type: 'init', options });
-      assert.deepEqual(await message(), { type: 'ready' });
+      assert.equal((await message()).type, 'ready');
       worker.postMessage({ type: 'connect', port: port2 }, [port2]);
       assert(capture.process([[]]));
       for (let i = 0; i < length; i += 128) {
@@ -52,6 +52,11 @@ if (!isMainThread) {
           assert.equal(level.type, 'level');
           assert.equal(level.samples, i + 128);
           assert(level.peak > 0.49 && level.peak <= 0.5);
+          if (live && level.samples === 2048) {
+            worker.postMessage({ type: 'chapter' });
+            assert.deepEqual(await message(), { type: 'chapter', count: 1, startMs: 42 });
+            options.metadata = { chapters: [{ startMs: 42, title: 'Chapter 1' }] };
+          }
         }
       }
       worker.postMessage({ type: 'stop' });
@@ -79,6 +84,11 @@ if (!isMainThread) {
   await check(0, 96, true);
   await check(128, 32, true);
   await check(8192, 64, false);
+  await check(48000 * 4 + 17, 32, true, undefined, true);
+  for (const gapless of [true, false]) {
+    await check(8193, 64, gapless, { title: 'Live', episodeId: '1',
+      chapters: [{ startMs: 0, title: 'Intro' }, { startMs: 170, title: 'End' }] });
+  }
   await check(361 * 2048 + 128, 160, true);
 
   const events = [];

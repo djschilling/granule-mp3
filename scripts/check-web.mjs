@@ -147,7 +147,98 @@ async function checkPcm() {
   assert(api.granule_push_pcm(8, 2) < 0);
 }
 
+async function checkMetadata() {
+  const input = wave(96000, 1, 's16', 96001);
+  const wav = await openWav(module, new Blob([input]));
+  const pcm = new Int16Array(input.buffer, input.byteOffset + 44, 96001);
+  const config = { sampleRate: 96000, channels: 1 };
+  const chapters = [{ startMs: 0, title: 'Intro' }, { startMs: 503, title: 'Über 🎧' }];
+  const fields = {
+    title: 'Episode 42', album: 'Show', artist: 'Zoë', year: '2026', genre: 'Speech',
+    track: '2/5', episodeId: 'item:42', feedUrl: 'https://example.org/rss',
+    description: 'Podcast 🎙️ '.repeat(20), category: 'Arts', keywords: 'one,two'
+  };
+  const options = Object.entries(fields).flatMap(([key, value]) => [
+    '--' + key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), value
+  ]);
+  const art = join(directory, 'cover.bin');
+  for (const [codec, gapless] of [['png', false], ['mjpeg', true]]) {
+    const cover = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=64x64',
+      '-frames:v', '1', '-threads', '1', '-c:v', codec, '-f', 'image2pipe', '-']);
+    writeFileSync(art, cover);
+    const metadata = { ...fields, chapters, cover: new Blob([cover]) };
+    const plain = Buffer.from(await (await wav.encode({ gapless })).arrayBuffer());
+    const parts = [];
+    for await (const chunk of wav.encodeChunks({ gapless, metadata })) parts.push(Buffer.from(chunk));
+    const [tag, ...audio] = parts;
+    assert.equal(tag.toString('ascii', 0, 3), 'ID3');
+    assert.equal(tag[3], 4);
+    assert.equal(tag.length, 10 + tag.subarray(6, 10).reduce((n, b) => 128 * n + b, 0));
+    assert(Buffer.concat(audio).equals(plain), 'Tags changed the MP3 payload');
+    const native = execFileSync('target/release/granule', ['--serial', ...options, '--cover', art,
+      '--chapter', '0', 'Intro', '--chapter', '0.503', chapters[1].title, '-', '-'], { input });
+    assert(native.subarray(0, tag.length).equals(tag), 'ID3 bytes differ from the CLI');
+    const encoder = createEncoder(module, { ...config, samplesPerChannel: pcm.length, gapless,
+      metadata: { ...metadata, cover } });
+    assert.equal(encoder.push(new Int16Array()).length, 0);
+    assert.throws(() => encoder.push(new Float32Array([NaN])), /finite/);
+    const result = Buffer.concat([encoder.push(pcm.subarray(0, 1)),
+      encoder.push(pcm.subarray(1)), encoder.finish()]);
+    assert(result.equals(Buffer.concat(parts)), 'WAV and PCM tags or audio differ');
+    writeFileSync(path, result);
+    const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_chapters',
+      '-show_streams', '-of', 'json', path]));
+    const pictures = probe.streams.filter(s => s.disposition.attached_pic);
+    assert.deepEqual(pictures.map(s => s.codec_name), [codec]);
+    assert.deepEqual(probe.chapters.map(c => [
+      Math.round(c.start_time * 1000), Math.round(c.end_time * 1000), c.tags.title
+    ]), [[0, 503, 'Intro'], [503, 1001, chapters[1].title]]);
+    const decoded = execFileSync('ffmpeg', ['-v', 'error', '-xerror', '-i', path,
+      '-map', '0:a', '-f', 's16le', '-']);
+    if (gapless) assert.equal(decoded.length, 48001 * 2);
+    // Force memory growth beyond the WAV/PCM input region. Use a subview
+    // and check the full image and the very next untagged recording.
+    const padded = Buffer.alloc(16 * 1024 * 1024 + 2).subarray(1, -1);
+    cover.copy(padded);
+    cover.subarray(-12).copy(padded, padded.length - 12);
+    const large = Buffer.from(await (await wav.encode({ gapless, metadata: { cover: padded } })).arrayBuffer());
+    assert(large.subarray(-plain.length).equals(plain));
+    assert(large.subarray(-plain.length - padded.length, -plain.length).equals(padded));
+    assert(Buffer.from(await (await wav.encode({ gapless, metadata: {} })).arrayBuffer()).equals(plain));
+  }
+
+  const live = createEncoder(module, { ...config, metadata: { podcast: true, title: 'Live' } });
+  assert(Buffer.concat([live.push(pcm), live.finish()]).includes('PCST'));
+  assert.throws(() => createEncoder(module, { ...config, metadata: { chapters } }), /samplesPerChannel/);
+  const many = Array.from({ length: 255 }, (_, startMs) => ({ startMs, title: 'Part' }));
+  assert((await wav.encode({ metadata: { chapters: many } })).size > 0);
+  for (const metadata of [
+    null, { year: '20' }, { feedUrl: 'file:///local' }, { title: 'a\0b' }, { artist: '\ud800' },
+    { podcast: 'true' }, { title: 'ü'.repeat(530000) }, { cover: 'url' }, { cover: new Uint8Array(4) },
+    { cover: new Blob([new Uint8Array(16 * 1024 * 1024 + 1)]) },
+    { chapters: [...many, many[0]] }, { chapters: chapters.slice().reverse() },
+    { chapters: [chapters[0], chapters[0]] }, { chapters: [{ startMs: 0, title: ' ' }] },
+    ...[-1, 0.1, 1001, 2 ** 32].map(startMs => ({ chapters: [{ startMs, title: 'Bad' }] }))
+  ]) {
+    await assert.rejects(wav.encodeChunks({ metadata }).next());
+  }
+  const controller = new AbortController();
+  const iterator = wav.encodeChunks({ metadata: fields, signal: controller.signal });
+  assert.equal((await iterator.next()).value[0], 73);
+  controller.abort();
+  await assert.rejects(iterator.next(), { name: 'AbortError' });
+  assert.equal((await wav.encode()).size, (await wav.encode({ metadata: {} })).size);
+
+  const { exports: api } = new WebAssembly.Instance(module);
+  assert.equal(api.granule_tag_input(-1), 0);
+  assert(api.granule_tag_input(5));
+  assert(api.granule_id3(6, false, 48000, 1n) < 0);
+  assert(api.granule_id3(5, false, 48000, 1n) < 0, 'Metadata must be consumed after failure');
+  console.log('Verified ID3 against the CLI, PNG/JPEG covers, chapters and unchanged WAV/PCM audio.');
+}
+
 try {
+  await checkMetadata();
   await checkPcm();
   for (const hz of [44100, 48000]) {
     const mono = [32, 40, 48, 56, 64, 80, 96, 112, 128, 160];
@@ -173,3 +264,4 @@ try {
 }
 
 await import('./check-recording.mjs');
+await import('./check-recording-store.mjs');

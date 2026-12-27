@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: LGPL-2.0-or-later
+[workspace]
+
+[package]
+name = "granule-python"
+version = "0.6.0-dev.0"
+description = "Python bindings for Granule"
+repository = "https://github.com/djschilling/granule-mp3"
+edition = "2024"
+rust-version = "1.91"
+publish = false
+license = "LGPL-2.0-or-later"
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+granule-mp3 = { path = ".." }
+pyo3 = { version = "0.30.1", features = ["abi3-py310"] }
+
+[lints.rust]
+unsafe_code = "deny"

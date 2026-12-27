@@ -27,6 +27,8 @@ Granule is an independent **Rust port of [FLAME](https://github.com/marcoarment/
 
 Building from [crates.io](https://crates.io/crates/granule-mp3) requires Rust 1.91 or later. For existing Rust projects, update the dependency to `granule-mp3 = "0.5"`. Upgrading from 0.1.0? See the [migration note](CHANGELOG.md#030) for the new error variant.
 
+**Python preview** · [Build and use the Python bindings](https://github.com/djschilling/granule-mp3/blob/main/python/README.md) for WAV files, NumPy arrays and streaming PCM. The development package is available from source and has not been published to PyPI.
+
 ## Encode a recording
 
 ```sh
@@ -84,9 +86,9 @@ import { encodeWav } from 'granule-mp3';
 const mp3 = await encodeWav(file, { kbps: 96 });
 ```
 
-The result is an MP3 Blob. For streaming output and details on serving the WASM file, see the [package guide](https://github.com/djschilling/granule-mp3/blob/v0.5.1/npm/README.md).
+The result is an MP3 Blob. The development build also supports [podcast metadata, covers and chapters](docs/browser.md#podcast-metadata). For streaming output and details on serving the WASM file, see the [package guide](https://github.com/djschilling/granule-mp3/blob/v0.5.1/npm/README.md).
 
-The [PCM streaming API](docs/browser.md#streaming-pcm) accepts live `Int16Array`, `Float32Array` and Web Audio `AudioBuffer` blocks. The demo uses it to [record from your microphone](docs/browser.md#record-from-the-microphone) and export an MP3 locally.
+The [PCM streaming API](docs/browser.md#streaming-pcm) accepts live `Int16Array`, `Float32Array` and Web Audio `AudioBuffer` blocks. The demo uses it to [record from your microphone](docs/browser.md#record-from-the-microphone). It supports chapter markers, [local recovery](docs/browser.md#local-storage-and-recovery) and direct saving where the browser allows file access.
 
 ## Supported audio
 

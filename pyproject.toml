@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: LGPL-2.0-or-later
+[build-system]
+requires = ["maturin>=1.12,<2"]
+build-backend = "maturin"
+
+[project]
+name = "granule-mp3"
+dynamic = ["version"]
+requires-python = ">=3.10"
+description = "Encode WAV, NumPy and streaming PCM to MP3 using Granule's native Rust encoder"
+readme = "python/README.md"
+license = "LGPL-2.0-or-later"
+license-files = ["COPYING", "LICENSING.md", "NOTICE.md", "python/THIRD_PARTY.txt"]
+keywords = ["mp3", "audio", "encoder", "podcast", "pcm"]
+
+[project.optional-dependencies]
+numpy = ["numpy>=1.23"]
+
+[project.urls]
+Repository = "https://github.com/djschilling/granule-mp3"
+Issues = "https://github.com/djschilling/granule-mp3/issues"
+
+[tool.maturin]
+manifest-path = "python/Cargo.toml"
+python-source = "python"
+module-name = "granule_mp3._native"
+locked = true
+include = [
+    { path = "Cargo.lock", format = "sdist" },
+    { path = "reference/**/*", format = "sdist" },
+    { path = "wasm/**/*", format = "sdist" },
+    { path = "python/tests/*.py", format = "sdist" },
+]

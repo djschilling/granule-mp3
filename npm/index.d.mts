@@ -1,9 +1,38 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
+export interface Chapter {
+  /** Inclusive start in whole milliseconds, relative to the original audio. */
+  readonly startMs: number;
+  readonly title: string;
+}
+
+/** Optional ID3v2.4 prefix. Podcast fields also set the podcast marker. */
+export interface Metadata {
+  title?: string;
+  artist?: string;
+  album?: string;
+  track?: string;
+  /** Four digits, for example "2026". */
+  year?: string;
+  genre?: string;
+  podcast?: boolean;
+  /** ASCII HTTP(S) feed URL. */
+  feedUrl?: string;
+  episodeId?: string;
+  description?: string;
+  category?: string;
+  keywords?: string;
+  /** JPEG or PNG bytes, up to 16 MiB. Includes File and Node.js Buffer. */
+  cover?: Blob | ArrayBuffer | Uint8Array;
+  /** Up to 255 increasing starts. Streaming PCM needs samplesPerChannel. */
+  chapters?: readonly Chapter[];
+}
+
 export interface EncodeOptions {
   /** Total CBR bitrate in kbit/s. Defaults to 96. */
   kbps?: number;
   /** Include a gapless Info frame. Defaults to true. */
   gapless?: boolean;
+  metadata?: Metadata;
   onProgress?: (fraction: number) => void;
   signal?: AbortSignal;
 }
@@ -56,6 +85,7 @@ export interface PcmOptions {
   samplesPerChannel?: number;
   /** Include an Info frame. Defaults to false. Requires samplesPerChannel. */
   gapless?: boolean;
+  metadata?: Metadata;
   signal?: AbortSignal;
 }
 

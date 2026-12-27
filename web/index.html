@@ -59,6 +59,7 @@
           <p id="mic-details">Mono · 48 kHz · MP3</p>
           <p id="mic-hint">Allow microphone access when prompted.</p>
           <canvas id="meter" aria-hidden="true" hidden></canvas>
+          <button id="chapter" hidden>Add chapter</button>
           <button id="discard" hidden>Cancel</button>
         </div>
       </div>
@@ -96,6 +97,13 @@
         </div>
         <progress id="progress" max="1" value="0" aria-label="Encoding progress" hidden></progress>
       </div>
+      <div id="storage" hidden>
+        <div class="row">
+          <label id="backup-option"><input id="backup" type="checkbox" checked> Keep a recovery copy in this browser</label>
+          <button id="choose-output" hidden>Save directly to file…</button>
+        </div>
+        <p id="storage-note"></p>
+      </div>
       <div class="settings">
         <label class="bitrate">Bitrate
           <select id="bitrate" aria-label="MP3 bitrate"></select>
@@ -120,6 +128,11 @@
     </section>
     <p role="alert" id="error"></p>
     <span class="sr" id="status" role="status"></span>
+    <section id="recovery" hidden aria-labelledby="recovery-title">
+      <h2 id="recovery-title">Local recordings</h2>
+      <p>Download before deleting. Unfinished recordings may lack the final seconds and tags.</p>
+      <div id="copies"></div>
+    </section>
     <p class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 15v2"/></svg>Your audio stays on this device.</p>
     <noscript>Enable JavaScript and WebAssembly to use the encoder.</noscript>
   </main>

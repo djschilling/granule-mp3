@@ -3,6 +3,8 @@
 //! advertised input buffer and copies each result before calling another export.
 #![cfg(target_arch = "wasm32")]
 
+mod metadata;
+
 use granule_mp3::{Channels, Config, Encoder, metadata::gapless_frame, wav};
 use std::cell::RefCell;
 use std::io::Cursor;
@@ -29,6 +31,7 @@ struct Stream {
 
 struct Session {
     input: Vec<u8>,
+    tag: Vec<u8>,
     output: Vec<u8>,
     pcm: Vec<f32>,
     audio: Option<Audio>,
@@ -38,6 +41,7 @@ struct Session {
 thread_local! {
     static SESSION: RefCell<Session> = RefCell::new(Session {
         input: vec![0; CAPACITY],
+        tag: Vec::new(),
         output: Vec::new(),
         pcm: Vec::new(),
         audio: None,

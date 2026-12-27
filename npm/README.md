@@ -45,6 +45,31 @@ const mp3 = await encodeWav(file, { kbps: 96, gapless: true });
 
 If your bundler handles WASM separately, copy the exported `granule-mp3/granule.wasm` asset and call `openWav(file, module)` with a compiled `WebAssembly.Module`. The built-in loaders cache compilation and create an independent instance per recording.
 
+## Podcast metadata
+
+Use the same optional `metadata` object with `encodeWav`, `recording.encode`, `recording.encodeChunks` or `createEncoder`. This feature is in the development build after 0.5.1.
+
+```js
+import { readFile } from 'node:fs/promises';
+import { encodeWav } from 'granule-mp3';
+
+const metadata = {
+  title: 'Episode 42', artist: 'Alex', album: 'Field Notes',
+  feedUrl: 'https://example.org/feed.xml', episodeId: 'ep-42',
+  description: 'A conversation about recording outside.',
+  cover: await readFile('cover.jpg'),
+  chapters: [{ startMs: 0, title: 'Intro' }, { startMs: 12500, title: 'Interview' }]
+};
+const wav = new Blob([await readFile('episode.wav')]);
+const mp3 = await encodeWav(wav, { kbps: 96, metadata });
+```
+
+- Text fields are `title`, `artist`, `album`, `track`, `year` (four digits) and `genre`. Use strings. Text and chapter markers together can occupy up to 1 MiB in UTF-8, including field separators.
+- Use `podcast: true` to mark an episode. Any of `feedUrl` (ASCII HTTP or HTTPS URL), `episodeId`, `description`, `category` or `keywords` also sets the marker.
+- `cover` accepts a JPEG or PNG up to 16 MiB as a File, Blob, Uint8Array, Node.js Buffer or ArrayBuffer. Supply the actual image data. Granule checks the container signature and end marker and embeds the original bytes locally.
+- Supply up to 255 chapters with increasing nonnegative integer starts in milliseconds. Each ends at the next start. The last ends at the recording duration rounded up to a millisecond. For PCM with chapters, set `samplesPerChannel` to the exact input length per channel before resampling. Unknown-length PCM can still include text and artwork.
+- ID3v2.4 comes first, followed by the optional gapless Info frame and unchanged MP3 audio. Write all chunks in order, even during lookahead. Omit `metadata` for the previous output.
+
 ## Stream MP3 output in Node.js
 
 ```js
@@ -70,7 +95,7 @@ For large files in Node.js pass a `FileHandle` as shown above. Some versions of 
 - `wav.encode(options)` and `encodeWav(file, options)` return a Promise for an audio/mpeg Blob.
 - `wav.encodeChunks(options)` yields independent Uint8Array blocks on demand. The input must be seekable. Discard partial output on errors or cancellation.
 - `kbps` defaults to 96. Choose 32, 40, 48, 56, 64, 80, 96, 112, 128 or 160. Stereo also accepts 192, 224, 256 and 320.
-- `gapless` defaults to true. Set it to false for audio frames only. Pass `onProgress(fraction)` or an AbortSignal as `signal` to monitor or cancel between blocks.
+- `gapless` defaults to true. Set it to false and omit `metadata` for audio frames only. Pass `onProgress(fraction)` or an AbortSignal as `signal` to monitor or cancel between blocks.
 - Finish or close each iterator before reusing its recording. Use separate recordings to encode concurrently.
 
 ## Source and license

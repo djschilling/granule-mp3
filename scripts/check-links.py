@@ -12,7 +12,7 @@ import zipfile
 
 
 def files_in(archive):
-    if archive.suffix == ".zip":
+    if archive.suffix in (".zip", ".whl"):
         with zipfile.ZipFile(archive) as bundle:
             for name in bundle.namelist():
                 yield name, bundle.read(name) if name.endswith(".md") else None

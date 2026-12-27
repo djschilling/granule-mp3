@@ -65,6 +65,17 @@ try {
       createEncoder({ ...options, gapless: true, samplesPerChannel: pcm.length / 2 },
         await WebAssembly.compile(wasm))
     ]);
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+    const metadata = { title: 'Test 🎧', description: 'Episode', cover: png,
+      chapters: [{ startMs: 0, title: 'Intro' }, { startMs: 100, title: 'Story' }] };
+    const tagged = Buffer.from(await (await encodeWav(file, { metadata })).arrayBuffer());
+    assert(tagged.includes(png) && tagged.includes('PCST') && tagged.includes('CHAP'));
+    assert(tagged.subarray(-expected.length).equals(expected));
+    const withCover = await createEncoder({ ...options, samplesPerChannel: pcm.length / 2,
+      gapless: true, metadata: { ...metadata, cover: new File([png], 'cover.png') } });
+    assert(Buffer.concat([withCover.push(pcm), withCover.finish()]).equals(tagged));
+    await assert.rejects(createEncoder({ ...options, metadata }), /samplesPerChannel/);
+    await assert.rejects(createEncoder({ ...options, metadata: { cover: new Blob(['bad']) } }), /JPEG/);
     const frames = [];
     // Vary block size and switch representations without changing sample values.
     const sizes = [1, 128, 1151, 1152, 1153, 4097, 16385];
@@ -120,6 +131,12 @@ try {
       gapless: true, samplesPerChannel: pcm.length / 2 });
     const output = Buffer.concat([encoder.push(pcm), encoder.finish()]);
     assert(output.equals(readFileSync('expected.mp3')));
+    const metadata = { podcast: true, title: 'Live', chapters: [{ startMs: 0, title: 'Episode' }] };
+    const tagged = await createEncoder({ sampleRate: 44100, channels: 2, gapless: true,
+      samplesPerChannel: pcm.length / 2, metadata });
+    const data = Buffer.concat([tagged.push(pcm), tagged.finish()]);
+    assert(data.includes('CTOC') && data.subarray(-output.length).equals(output));
+    assert(data.equals(Buffer.from(await (await encodeWav(file, { metadata })).arrayBuffer())));
     assert.equal(calls, 2);
     for (const mp3 of outputs) {
       assert(readFileSync('expected.mp3').equals(Buffer.from(await mp3.arrayBuffer())));
@@ -127,9 +144,11 @@ try {
   `);
   run(process.execPath, ['--conditions=browser', 'browser.mjs']);
   writeFileSync(join(dir, 'types.mts'), `
-    import { openWav, encodeWav, createEncoder, type Recording, type EncodeOptions, type PcmEncoder } from 'granule-mp3';
+    import { openWav, encodeWav, createEncoder, type Recording, type Metadata, type EncodeOptions, type PcmEncoder } from 'granule-mp3';
     declare const file: File;
-    const options: EncodeOptions = { signal: new AbortController().signal, onProgress: n => n.toFixed(2) };
+    const metadata: Metadata = { title: 'Episode', episodeId: 'ep1', feedUrl: 'https://example.org/rss',
+      cover: file, chapters: [{ startMs: 0, title: 'Chapter' }] as const };
+    const options: EncodeOptions = { metadata, signal: new AbortController().signal, onProgress: n => n.toFixed(2) };
     const recording: Recording = await openWav(file);
     declare const handle: import('granule-mp3').WavFileHandle;
     await openWav(handle);
@@ -137,6 +156,12 @@ try {
     const blob: Blob = await encodeWav(file, options);
     for await (const chunk of recording.encodeChunks()) new Blob([chunk]);
     const stream: PcmEncoder = await createEncoder({ sampleRate: 48000, channels: 2 });
+    await createEncoder({ sampleRate: 48000, channels: 1, samplesPerChannel: 48000,
+      metadata: { ...metadata, cover: new Uint8Array(64) } });
+    // @ts-expect-error Covers are local data.
+    await encodeWav(file, { metadata: { cover: 'art.png' } });
+    // @ts-expect-error Chapter starts use numeric milliseconds.
+    await encodeWav(file, { metadata: { chapters: [{ startMs: '1:00', title: 'Intro' }] } });
     declare const audio: AudioBuffer;
     new Blob([stream.push(audio), stream.push(new Int16Array(32)),
       stream.push(new Float32Array(2)), stream.finish()]);
@@ -150,7 +175,7 @@ try {
   `);
   if (process.env.TSC) run(resolve(process.env.TSC), ['--noEmit', '--strict', '--module', 'nodenext',
     '--target', 'es2022', 'types.mts']);
-  console.log('Verified the installed npm archive, WASM, Blob output, WAV and PCM streaming, cancellation and reuse.');
+  console.log('Verified the installed npm archive, WASM, ID3 tags, Blob output, WAV and PCM streaming, cancellation and reuse.');
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

@@ -16,6 +16,86 @@ function instantiate(module) {
   return { api, capacity, input, text, result };
 }
 
+const tagFields = ['title', 'artist', 'album', 'track', 'year', 'genre'];
+const podcastFields = ['feedUrl', 'episodeId', 'description', 'category', 'keywords'];
+const metadataKeys = new Set([...tagFields, ...podcastFields, 'podcast', 'cover', 'chapters']);
+
+function checkCoverSize(size) {
+  if (!size || size > 16 * 1024 * 1024) throw new RangeError('Expected a nonempty cover up to 16 MiB');
+}
+
+// Only asynchronous entry points can read File and Blob contents. The
+// standalone synchronous PCM encoder accepts the corresponding bytes.
+export async function readMetadata(metadata, signal) {
+  if (!(metadata?.cover instanceof Blob)) return metadata;
+  const { cover } = metadata;
+  checkCoverSize(cover.size);
+  signal?.throwIfAborted();
+  const bytes = await cover.arrayBuffer();
+  signal?.throwIfAborted();
+  return { ...metadata, cover: bytes };
+}
+
+function id3({ api, result, capacity }, metadata, rate, samples) {
+  if (metadata === undefined) return null;
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    throw new TypeError('Expected a metadata object');
+  }
+  if (!api.granule_tag_input || !api.granule_id3) {
+    throw new Error('Metadata requires a matching Granule WASM module');
+  }
+  for (const key of Object.keys(metadata)) {
+    if (!metadataKeys.has(key)) throw new TypeError('Unknown metadata field: ' + key);
+  }
+  const { podcast = false, chapters = [], cover } = metadata;
+  if (typeof podcast !== 'boolean') throw new TypeError('Expected a boolean podcast option');
+  if (!Array.isArray(chapters) || chapters.length > 255) {
+    throw new RangeError('Expected an array of up to 255 chapters');
+  }
+  if (chapters.length && !samples) throw new RangeError('Chapters require samplesPerChannel');
+
+  const fields = [];
+  let units = 0;
+  function text(value) {
+    if (typeof value !== 'string' || /[\0\uD800-\uDFFF]/u.test(value)) {
+      throw new TypeError('Expected valid Unicode metadata text without null characters');
+    }
+    units += value.length;
+    if (units > capacity) throw new RangeError('Metadata text exceeds 1 MiB');
+    fields.push(value);
+  }
+  const isPodcast = podcast || podcastFields.some(key => metadata[key] !== undefined);
+  for (const key of isPodcast ? [...tagFields, ...podcastFields] : tagFields) {
+    text(metadata[key] === undefined ? '' : metadata[key]);
+  }
+  for (const { startMs, title } of chapters) {
+    if (!Number.isInteger(startMs) || startMs < 0 || startMs > 0xffffffff) {
+      throw new RangeError('Expected a nonnegative integer chapter startMs');
+    }
+    text(String(startMs));
+    text(title);
+  }
+  const bytes = new TextEncoder().encode(fields.join('\0'));
+  if (bytes.length > capacity) throw new RangeError('Metadata text exceeds 1 MiB');
+  let image;
+  if (cover !== undefined) {
+    if (cover instanceof ArrayBuffer) image = new Uint8Array(cover);
+    else if (ArrayBuffer.isView(cover) && Object.prototype.toString.call(cover) === '[object Uint8Array]') {
+      image = cover;
+    } else {
+      throw new TypeError('Expected JPEG or PNG cover bytes');
+    }
+    checkCoverSize(image.byteLength);
+  }
+  const size = bytes.length + (image?.byteLength ?? 0);
+  const ptr = api.granule_tag_input(size);
+  if (!ptr) throw new Error('Cannot allocate metadata buffer');
+  const dest = new Uint8Array(api.memory.buffer, ptr, size);
+  dest.set(bytes);
+  if (image) dest.set(image, bytes.length);
+  return result(api.granule_id3(bytes.length, isPodcast, rate, BigInt(samples ?? 0))).slice();
+}
+
 export async function openWav(module, file) {
   const blob = file instanceof Blob;
   if (!blob && (typeof file?.stat !== 'function' || typeof file.read !== 'function')) {
@@ -23,7 +103,8 @@ export async function openWav(module, file) {
   }
   const fileSize = blob ? file.size : (await file.stat()).size;
   if (!Number.isSafeInteger(fileSize) || fileSize < 0) throw new RangeError('Invalid WAV file size');
-  const { api, capacity, input, text, result } = instantiate(module);
+  const state = instantiate(module);
+  const { api, capacity, input, text, result } = state;
   // Use positional reads for large Node files. Some openAsBlob versions
   // truncate the file size to 32 bits. The caller retains the file handle.
   const buffer = blob ? null : new Uint8Array(Math.min(fileSize, capacity));
@@ -58,13 +139,18 @@ export async function openWav(module, file) {
 
   // Yield owned chunks. A consumer can pause between blocks without retaining
   // views into the instance's growable memory, or break early and start over.
-  async function* encodeChunks({ kbps = 96, gapless = true, onProgress, signal } = {}) {
+  async function* encodeChunks({ kbps = 96, gapless = true, metadata, onProgress, signal } = {}) {
     if (!Number.isInteger(kbps) || kbps < 1 || kbps > 320) throw new Error('Invalid bitrate');
     if (busy) throw new Error('Encoding already in progress');
     busy = true;
     try {
       signal?.throwIfAborted();
+      const tag = metadata === undefined ? null
+        : id3(state, await readMetadata(metadata, signal), rate, bytes / stride);
+      signal?.throwIfAborted();
       const header = result(api.granule_start(kbps, Boolean(gapless)));
+      if (tag?.length) yield tag;
+      signal?.throwIfAborted();
       if (header.length) yield header.slice();
       const block = Math.min(Math.floor(capacity / stride), 16384) * stride;
       for (let i = 0; i < bytes; i += block) {
@@ -159,7 +245,7 @@ function joinChunks(parts) {
 }
 
 export function createEncoder(module, {
-  sampleRate, channels, kbps = 96, gapless = false, samplesPerChannel, signal
+  sampleRate, channels, kbps = 96, gapless = false, samplesPerChannel, metadata, signal
 } = {}) {
   signal?.throwIfAborted();
   if (!Number.isInteger(sampleRate) || sampleRate < 44100 || sampleRate > 0xffffffff) {
@@ -177,13 +263,17 @@ export function createEncoder(module, {
   if (!state.api.granule_start_pcm || !state.api.granule_push_pcm) {
     throw new Error('PCM streaming requires a matching Granule WASM module');
   }
-  let header = state.result(state.api.granule_start_pcm(
+  let headers = [];
+  const tag = id3(state, metadata, sampleRate, samplesPerChannel);
+  if (tag?.length) headers.push(tag);
+  const info = state.result(state.api.granule_start_pcm(
     sampleRate, channels, kbps, BigInt(samplesPerChannel ?? 0), gapless
-  )).slice();
+  ));
+  if (info.length) headers.push(info.slice());
   let remaining = samplesPerChannel;
   function cancel() {
     state = null;
-    header = null;
+    headers = null;
   }
   function check() {
     if (signal?.aborted) {
@@ -200,8 +290,8 @@ export function createEncoder(module, {
     if (!block.frames) return new Uint8Array(0);
     const stride = block.width * channels;
     const limit = Math.min(16384, Math.floor(state.capacity / stride));
-    const parts = header?.length ? [header] : [];
-    header = null;
+    const parts = headers ?? [];
+    headers = null;
     try {
       for (let start = 0; start < block.frames; start += limit) {
         const count = Math.min(limit, block.frames - start);
@@ -229,9 +319,11 @@ export function createEncoder(module, {
   return { push, finish, cancel };
 }
 
-// Live recordings keep compressed chunks for download. Build the prefix
-// only after the exact duration is known, without replaying the PCM.
-export function recordingInfo(module, { sampleRate, channels, kbps }, samples) {
-  const { api, result } = instantiate(module);
-  return result(api.granule_info_frame(sampleRate, channels, kbps, BigInt(samples))).slice();
+// Build a prefix from the exact recording length without replaying PCM.
+export function recordingInfo(module, { sampleRate, channels, kbps, gapless = true, metadata }, samples) {
+  const state = instantiate(module);
+  const tag = id3(state, metadata, sampleRate, samples);
+  if (!gapless) return tag ?? new Uint8Array();
+  const info = state.result(state.api.granule_info_frame(sampleRate, channels, kbps, BigInt(samples)));
+  return tag?.length ? joinChunks([tag, info]) : info.slice();
 }

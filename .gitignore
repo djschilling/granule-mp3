@@ -1,3 +1,8 @@
 /target/
 /.reference/
 .DS_Store
+/python/target/
+__pycache__/
+*.pyc
+/python/granule_mp3/_native*.so
+/python/granule_mp3/_native*.pyd

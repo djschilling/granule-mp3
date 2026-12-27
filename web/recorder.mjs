@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
+import { recordingId, discardRecording } from './recording-store.mjs';
+
 // One user-initiated session. A pending permission prompt can outlive
 // cancellation, so stop even a stream that arrives after disposal.
-export function record({ kbps, gapless }, notify) {
+export function record({ kbps, gapless = true, metadata, destination, recovery }, notify) {
+  const id = recovery ? recordingId(kbps) : undefined;
   let context, worker, stream, source, node, timeout;
   let closed = false;
   let stopping = false;
@@ -12,7 +15,7 @@ export function record({ kbps, gapless }, notify) {
     for (const track of stream?.getTracks() ?? []) track.stop();
   }
 
-  function cancel() {
+  function leave() {
     if (closed) return;
     closed = true;
     clearTimeout(timeout);
@@ -24,7 +27,7 @@ export function record({ kbps, gapless }, notify) {
 
   function fail(message) {
     if (closed) return;
-    cancel();
+    leave();
     notify({ type: 'error', message });
   }
 
@@ -33,14 +36,14 @@ export function record({ kbps, gapless }, notify) {
     timeout = setTimeout(() => fail('No microphone data received. Check the input device.'), 8000);
   }
 
-  function stop() {
+  function stop(drain = true) {
     if (closed || stopping || !node) return;
     stopping = true;
     releaseMic();
     notify({ type: 'stopping' });
-    worker.postMessage({ type: 'stop' });
+    if (drain) worker.postMessage({ type: 'stop' });
     clearTimeout(timeout);
-    timeout = setTimeout(() => fail('Could not finish the recording. Please try again.'), 15000);
+    timeout = setTimeout(() => fail('Could not finish the recording. Please try again.'), 60000);
   }
 
   function interrupt() {
@@ -63,19 +66,21 @@ export function record({ kbps, gapless }, notify) {
       worker.onerror = () => fail('Could not start the recording worker.');
       worker.onmessage = ({ data }) => {
         if (closed) return;
-        if (data.type === 'ready') return resolve();
+        if (data.type === 'ready') return resolve(data);
+        if (data.type === 'overrun') return stop(false);
         if (data.type === 'error') return fail(data.message);
         if (data.type === 'level') {
           if (stopping) return;
           watchInput();
         }
         if (data.type === 'done') {
-          data.interrupted = interrupted;
-          cancel();
+          data.interrupted ||= interrupted;
+          data.id = id;
+          leave();
         }
         notify(data);
       };
-      worker.postMessage({ type: 'init', options: { sampleRate, kbps, gapless } });
+      worker.postMessage({ type: 'init', options: { sampleRate, kbps, gapless, metadata, id, destination } });
     });
     const mic = navigator.mediaDevices.getUserMedia({ audio: {
       channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false,
@@ -84,7 +89,9 @@ export function record({ kbps, gapless }, notify) {
       if (closed) releaseMic();
       else timeout = setTimeout(() => fail('Could not start the recorder. Please try again.'), 15000);
     });
-    await Promise.all([mic, context.resume(), context.audioWorklet.addModule('./capture-worklet.mjs'), encoderReady]);
+    const [status] = await Promise.all([
+      encoderReady, mic, context.resume(), context.audioWorklet.addModule('./capture-worklet.mjs'),
+    ]);
     if (closed) return;
     const track = stream.getAudioTracks()[0];
     if (!track || track.readyState !== 'live') throw new Error('Microphone unavailable.');
@@ -95,7 +102,7 @@ export function record({ kbps, gapless }, notify) {
     node.onprocessorerror = () => fail('Microphone processing failed. Please try again.');
     track.onended = interrupt;
     // Mobile browsers can pause Web Audio without ending the input track.
-    // Drain the worklet before the no-input watchdog discards the recording.
+    // Drain the worklet before the no-input watchdog times out.
     context.onstatechange = () => {
       if (context.state === 'interrupted' || context.state === 'suspended') interrupt();
     };
@@ -103,7 +110,7 @@ export function record({ kbps, gapless }, notify) {
     worker.postMessage({ type: 'connect', port }, [port]);
     source.connect(node).connect(context.destination);
     watchInput();
-    notify({ type: 'started', sampleRate });
+    notify({ ...status, type: 'started', sampleRate });
   }
 
   start().catch(error => {
@@ -114,5 +121,14 @@ export function record({ kbps, gapless }, notify) {
     };
     fail(reason[error.name] ?? error.message);
   });
-  return { stop, cancel };
+  return {
+    stop, leave,
+    chapter() {
+      if (!closed && !stopping) worker.postMessage({ type: 'chapter' });
+    },
+    async cancel() {
+      leave();
+      if (id) await discardRecording(id);
+    },
+  };
 }

@@ -155,10 +155,26 @@ progress { width:100%; height:7px; accent-color:var(--orange); }
 #mic-prompt.live #mic-details { color:#b42e10; font-weight:550; }
 #mic-prompt.live #mic-details::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:7px; background:var(--orange); }
 #meter { display:block; width:min(248px,70vw); height:58px; margin:15px auto 0; }
-#discard { margin-top:18px; height:36px; font-size:14px; }
+#discard,#chapter { margin-top:18px; height:36px; font-size:14px; }
 #record.stop svg { width:11px; height:11px; background:currentColor; border-radius:2px; }
 #record svg { width:17px; height:17px; }
 @media (max-width:680px) {
   #drop { padding:55px 10px; }
   #input-mode button { padding:0 12px; }
+}
+#storage,#recovery { text-align:left; font-size:14px; padding:16px 30px; border-top:1px solid var(--line); }
+#storage .row,#copies .row { flex-wrap:wrap; gap:10px; }
+#storage label { gap:8px; cursor:pointer; }
+#backup { accent-color:#ce3513; }
+#storage p,#recovery p { color:var(--muted); overflow-wrap:anywhere; }
+#storage .row:has(> :not([hidden])) + p,#recovery p { margin-top:6px; }
+#storage button,#copies button { height:36px; font-size:14px; padding:0 12px; }
+#recovery { margin-top:18px; border:1px solid var(--line); border-radius:17px; background:white; }
+#recovery h2 { font-size:18px; letter-spacing:-.4px; }
+#copies .row { border-top:1px solid var(--line); padding-top:12px; margin-top:12px; }
+#copies span { margin-right:auto; }
+#copies a { color:#b42e10; font-weight:550; }
+@media (max-width:680px) {
+  #storage,#recovery { padding:14px 17px; }
+  #copies span { width:100%; }
 }

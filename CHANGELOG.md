@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Stream microphone recordings to disk in supported browsers, add chapter markers during capture and [recover saved MP3 frames](https://github.com/djschilling/granule-mp3/blob/main/docs/browser.md#local-storage-and-recovery) after a tab closes. Audio stays local.
+- Support [ID3v2.4 metadata](https://github.com/djschilling/granule-mp3/blob/main/docs/browser.md#podcast-metadata) on JavaScript WAV and PCM streams, including podcast fields, JPEG/PNG covers and chapter markers. The WebAssembly audio frames stay unchanged.
+- Add a [Python package preview](https://github.com/djschilling/granule-mp3/blob/main/python/README.md) for WAV/RF64, NumPy and streaming PCM, with serial and parallel encoding, gapless headers, podcast tags, artwork and chapters.
+
 - Run independent files concurrently with `--batch DIR --jobs auto` or set a limit with `--jobs N`. The default remains one file at a time. JSON results stay in input order.
 - Simplify gain search initialization and let parallel encoding workers prepare more quantization steps while waiting for the next price. MP3 output remains byte-identical to 0.5.1 on the tested target.
 - Speed up final quantization by checking reservoir costs directly on ordered curves, skipping identical rejected edits and checking silent coefficients in groups of eight.

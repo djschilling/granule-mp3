@@ -8,11 +8,12 @@ Granule is an independent Rust port of [FLAME](https://github.com/marcoarment/fl
 |---|---|---|
 | `granule_mp3` library (`src/` except `src/cli/`) | Rust port of FLAME and LAME, including tables, transforms and Granule's own streaming and parallel code. LGPL-2.0-or-later | Every native build, serial or parallel |
 | `granule` executable (`src/cli/`) | Granule's WAV and PCM frontend, LGPL-2.0-or-later | CLI builds link the Rust encoder into the executable |
+| Python package (`python/`) | Granule's LGPL-2.0-or-later wrapper around the Rust library. The wheel includes third-party notices for PyO3, libc and once_cell | Python builds only |
 | `unstable-internals` | Additional Rust interfaces for comparison tests, LGPL-2.0-or-later | Opt-in Cargo feature. Enabling it alone builds no C code |
 | `reference/` and `scripts/setup-reference.sh` | Granule's comparison harness and instrumentation, LGPL-2.0-or-later | Development only. Building `flame-reference` links a separately built C library |
 | Examples, tests, synthetic fixtures, scripts, packaging, documentation and benchmark results | Granule contributions, LGPL-2.0-or-later | Development, verification and distribution |
 
-Source files use `SPDX-License-Identifier: LGPL-2.0-or-later`. Both Cargo manifests declare the same license. The default build contains the port even though it has no C dependency.
+Source files use `SPDX-License-Identifier: LGPL-2.0-or-later`. Granule’s Cargo manifests declare the same license. The default build contains the port even though it has no C dependency.
 
 The [pinned C sources](https://github.com/marcoarment/flame/blob/7f495df1fab3872e51bdd28ddcdc6dec3a5777c1/README.md#license), external analysis tools, downloaded recordings and synthesized audio retain their respective terms. Granule's distribution archives exclude those downloads and external tools.
 

@@ -2,6 +2,7 @@
 import { compare, closeComparison } from './compare.mjs';
 import { clock, size } from './format.mjs';
 import { record } from './recorder.mjs';
+import { discardRecording, recoverRecordings } from './recording-store.mjs';
 import { sample } from './sample.mjs';
 
 const $ = id => document.getElementById(id);
@@ -57,7 +58,9 @@ let worker, file, wavInfo, seconds, levels, source, output;
 let busy = false;
 let microphone = false;
 let session;
-let micRate;
+let micRate, destination, previewId;
+let canRecover = !!(navigator.storage?.getDirectory && navigator.locks && crypto.randomUUID);
+const canSave = !!window.showSaveFilePicker;
 const recentPeaks = new Float32Array(64);
 
 function drawSignal() {
@@ -140,7 +143,12 @@ function encoding(active) {
   $('progress').hidden = !active;
 }
 function reset() {
-  session?.cancel();
+  session?.leave();
+  destination = null;
+  if (previewId) {
+    previewId = null;
+    refreshCopies();
+  }
   session = null;
   closeComparison();
   worker?.terminate();
@@ -257,7 +265,14 @@ document.ondrop = event => {
 };
 
 function setSource(mic) {
+  if (mic !== microphone || !mic) destination = null;
   microphone = mic;
+  $('storage').hidden = !mic;
+  $('backup-option').hidden = !canRecover;
+  $('backup').disabled = false;
+  $('chapter').hidden = true;
+  $('chapter').textContent = 'Add chapter';
+  storageOptions();
   $('error').textContent = '';
   $('input-title').textContent = mic ? 'Mic' : 'WAV';
   $('wav-mode').setAttribute('aria-pressed', !mic);
@@ -297,13 +312,20 @@ function recorded(data) {
   seconds = data.samples / micRate;
   levels = data.levels;
   const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '-');
-  const name = 'Granule-' + stamp + '.mp3';
+  const name = data.saved || 'Granule-' + stamp + '.mp3';
+  $('storage').hidden = true;
+  if (data.saved && data.id) deleteCopy(data.id);
+  else if (data.backedUp) previewId = data.id;
+  $('error').textContent = data.warning || '';
   $('name').textContent = name;
   $('details').textContent = 'Mono · ' + micRate / 1000 + ' kHz · ' + $('bitrate').value + ' kbps';
   $('drop').hidden = $('record').hidden = true;
   $('recording').hidden = $('player').hidden = $('result').hidden = false;
   $('sizes').textContent = size(data.mp3.size);
-  $('speed').textContent = data.interrupted ? 'Recording interrupted' : 'Recording complete';
+  $('speed').textContent = data.interrupted ? 'Recording interrupted' :
+    data.saved ? 'Saved to file' : 'Recording complete';
+  if (previewId) $('speed').textContent += ' · Local copy kept';
+  if (data.saved && data.interrupted) $('speed').textContent += ' · Saved to file';
   output = URL.createObjectURL(data.mp3);
   $('download').href = output;
   $('download').download = name;
@@ -317,9 +339,13 @@ function recorded(data) {
 function recordingEvent(data) {
   if (data.type === 'error') {
     fail(data.message);
+    refreshCopies();
     $('record').focus();
   } else if (data.type === 'started') {
     micRate = data.sampleRate;
+    $('chapter').hidden = data.direct && !data.backedUp;
+    $('chapter').disabled = true;
+    storageProgress(data);
     $('mic-prompt').classList.add('live');
     $('mic-title').textContent = '0:00';
     $('status').textContent = 'Recording';
@@ -330,11 +356,17 @@ function recordingEvent(data) {
     $('record').classList.add('stop');
     $('record').querySelector('span').textContent = 'Stop & export';
   } else if (data.type === 'level') {
-    $('record').disabled = false;
+    if ($('record').disabled) $('record').disabled = $('chapter').disabled = false;
+    storageProgress(data);
     const time = clock(data.samples / micRate);
     if ($('mic-title').textContent !== time) $('mic-title').textContent = time;
     drawMeter(data.peak);
+  } else if (data.type === 'chapter') {
+    $('chapter').textContent = data.count === 255 ? '255 chapters' : 'Add chapter (' + data.count + ')';
+    $('chapter').disabled = data.count === 255;
+    $('status').textContent = 'Chapter ' + data.count + ' at ' + clock(data.startMs / 1000);
   } else if (data.type === 'stopping') {
+    $('chapter').hidden = $('discard').hidden = true;
     $('record').disabled = true;
     $('mic-prompt').classList.remove('live');
     $('mic-details').textContent = $('status').textContent = 'Finishing MP3…';
@@ -353,13 +385,116 @@ $('record').onclick = () => {
   $('bitrate').disabled = $('gapless').disabled = $('record').disabled = true;
   $('mic-title').textContent = 'Starting microphone…';
   $('mic-details').textContent = $('status').textContent = 'Waiting for microphone access';
-  session = record({ kbps: Number($('bitrate').value), gapless: $('gapless').checked }, recordingEvent);
+  $('backup').disabled = true;
+  $('choose-output').hidden = true;
+  session = record({
+    kbps: Number($('bitrate').value), gapless: $('gapless').checked,
+    destination, recovery: canRecover && $('backup').checked,
+  }, recordingEvent);
 };
-$('discard').onclick = () => {
+$('chapter').onclick = () => session?.chapter();
+$('discard').onclick = async () => {
+  const deletion = session.cancel();
+  session = null;
   reset();
   $('status').textContent = 'Recording discarded';
   $('record').focus();
+  try {
+    await deletion;
+  } catch {
+    $('error').textContent = 'Could not delete the local copy. Check local recordings below.';
+    refreshCopies();
+  }
 };
+
+function storageOptions() {
+  $('choose-output').hidden = !canSave;
+  $('choose-output').textContent = destination ? 'Clear destination' : 'Save directly to file…';
+  const backup = canRecover && $('backup').checked;
+  $('storage-note').textContent = destination
+    ? 'Saving to ' + destination.name + '. File finalized on stop. ' + (backup ? 'Backup removed after saving.' : 'No crash recovery.')
+    : backup ? 'Download after stopping. The local copy stays until you delete it or clear site data.'
+      : 'In-memory download only. Closing the tab will lose the recording.';
+}
+function storageProgress(data) {
+  const mode = data.direct ? 'Saving to ' + destination.name : data.backedUp ? 'Local copy' : 'In memory';
+  const note = [mode, size(data.written), data.direct && data.backedUp ? 'Backup on' : '',
+    !data.backedUp && !data.warning ? 'No crash recovery' : '', data.warning].filter(Boolean).join(' · ');
+  if ($('storage-note').textContent !== note) $('storage-note').textContent = note;
+  if (data.direct && !data.backedUp) $('chapter').hidden = true;
+}
+$('backup').onchange = storageOptions;
+$('choose-output').onclick = async () => {
+  $('error').textContent = '';
+  try {
+    if (destination) destination = null;
+    else {
+      const file = await window.showSaveFilePicker({
+        suggestedName: 'Granule-' + Date.now() + '.mp3',
+        types: [{ description: 'MP3 audio', accept: { 'audio/mpeg': ['.mp3'] } }],
+      });
+      if ((await file.getFile()).size) throw new Error('Choose a new, empty MP3 file.');
+      destination = file;
+    }
+    storageOptions();
+  } catch (error) {
+    if (error.name !== 'AbortError') $('error').textContent = error.message;
+  }
+};
+
+async function deleteCopy(id) {
+  try {
+    await discardRecording(id);
+  } catch {
+    $('error').textContent = 'Could not delete the local copy. Please try again.';
+  }
+  refreshCopies();
+}
+
+let generation = 0;
+async function refreshCopies() {
+  const current = ++generation;
+  try {
+    const copies = await recoverRecordings();
+    if (current !== generation) return;
+    for (const link of $('copies').querySelectorAll('a')) URL.revokeObjectURL(link.href);
+    $('copies').replaceChildren();
+    for (const { id, date, mp3 } of copies) {
+      if (id === previewId) continue;
+      const row = document.createElement('div');
+      row.className = 'row';
+      const label = document.createElement('span');
+      label.textContent = date.toLocaleString() + ' · ' + size(mp3.size);
+      const link = document.createElement('a');
+      link.textContent = 'Download MP3';
+      link.download = 'Granule-' + date.toISOString().slice(0, 19).replaceAll(':', '-') + '.mp3';
+      link.href = URL.createObjectURL(mp3);
+      const button = document.createElement('button');
+      button.textContent = 'Delete';
+      button.onclick = () => {
+        if (window.confirm('Delete the local copy from ' + date.toLocaleString() + '?')) deleteCopy(id);
+      };
+      row.append(label, link, button);
+      $('copies').append(row);
+    }
+    $('recovery').hidden = !$('copies').childElementCount;
+  } catch {
+    $('error').textContent = 'Browser storage unavailable. Local recordings could not be listed.';
+  }
+}
+window.addEventListener('pageshow', async () => {
+  if (!canRecover) return;
+  // Some private browsing modes expose OPFS but deny access to its root.
+  try {
+    await navigator.storage.getDirectory();
+  } catch {
+    canRecover = false;
+    $('backup-option').hidden = true;
+    if (!session) storageOptions();
+    return;
+  }
+  refreshCopies();
+});
 window.addEventListener('pagehide', () => {
   if (session) reset();
 });

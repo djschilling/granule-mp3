@@ -18,6 +18,7 @@ self.onmessage = async ({ data }) => {
     const mp3 = await recording.encode({
       kbps: data.kbps,
       gapless: data.gapless,
+      metadata: data.metadata,
       onProgress(fraction) {
         if (performance.now() - last < 80) return;
         last = performance.now();

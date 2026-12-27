@@ -22,6 +22,10 @@ The [web build](browser.md) uses a separate, unpublished workspace member. Check
 
 For the npm distribution, run `./scripts/build-npm.sh` on the tested checkout and `node scripts/check-npm.mjs`. Verify the package name and version, its runtime exports, the WASM file, license notices and corresponding source in the generated tarball under `target/npm`. Use `TSC=/path/to/tsc node scripts/check-npm.mjs` to check the declarations with TypeScript 5.7 or later. CI tests a local install only. Verify the npm account with `npm whoami`. From the repository root, run `npm publish ./target/npm/granule-mp3-X.Y.Z.tgz --access public --dry-run` with the exact version. Check the packed files and keep this tested archive for publication.
 
+## Python preview
+
+The [Python adapter](https://github.com/djschilling/granule-mp3/blob/main/python/README.md) has its own manifest and lockfile. After changing the Rust version number in the root package, refresh the local dependency with `cargo update --manifest-path python/Cargo.toml -p granule-mp3 --offline`. Keep the Python development version until preparing a Python release. Check the installed wheel against the release CLI with and without NumPy, review the bundled licenses and build from the matching source archive. The Python CI workflow only tests local builds. Publishing to PyPI is a separate step.
+
 ## Build and review the draft
 
 Direct pushes to `main` are allowed. The [branch settings](https://github.com/djschilling/granule-mp3/blob/main/.github/main-protection.json) block force pushes and deletion. Check native CI and the FLAME comparison on the chosen revision before tagging. Run the comparison manually when its path filter skips a relevant change.
